@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coastPicture, framesFromDomain, newsTopic, parseForecast, satellitePicture, sceneFor, suggest } from '../src';
+import { ResilientClient, coastPicture, fetchSatelliteFrames, framesFromDomain, newsTopic, parseForecast, satellitePicture, sceneFor, suggest } from '../src';
 import { parseRss } from '../src/newsParse';
 import { frameRule, handle } from '../../../services/relay/src/relay';
 import { rawForecast, T0 } from './fixture';
@@ -32,3 +32,8 @@ describe('news reader', () => {
   it('only checks listed sites', async () => { const s = async (u: string) => (await handle(new Request(`https://x/api/frame?url=${encodeURIComponent(u)}`), deps({}))).status; expect(await s('https://www.rappler.com/a')).toBe(200); expect(await s('https://evil.test/')).toBe(400); expect(await s('https://notrappler.com/')).toBe(400); expect(await s('http://www.rappler.com/')).toBe(400); expect(await s('https://u:p@www.rappler.com/')).toBe(400); });
 });
 void H;
+describe('incomplete satellite pictures', () => {
+  const xml = '<Domain>2026-01-01T00:00:00Z/2026-01-01T04:00:00Z/PT10M</Domain>', c = () => new ResilientClient('t', { fetch: (async () => new Response(xml)) as never, sleep: async () => {}, now: () => T0 });
+  it('ends the loop at the newest complete one', async () => { const f = await fetchSatelliteFrames(c(), 'https://g', 3, async (u) => !/T04:00|T03:50/.test(u)); expect(f.map((t) => new Date(t).toISOString().slice(11, 16))).toEqual(['02:40', '03:10', '03:40']); });
+  it('says so when none are complete', async () => { await expect(fetchSatelliteFrames(c(), 'https://g', 3, async () => false)).rejects.toThrow(/no complete/); });
+});

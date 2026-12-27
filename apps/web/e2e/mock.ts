@@ -20,8 +20,9 @@ const TILE = hazardTile(14, Math.floor(at.x), Math.floor(at.y), { flood_100yr: [
 export const hourNow = () => Math.floor(Date.now() / H) * H;
 export const wetSpell = { days: 14, rain: (h: number) => (h >= 3 && h < 7 ? [1.2, 5.4, 9.1, 2.2][h - 3]! : h >= 27 && h < 30 ? 2.4 : 0), chance: (h: number) => (h >= 3 && h < 7 ? [55, 72, 86, 60][h - 3]! : h >= 27 && h < 30 ? 58 : 12) };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const CLEAR = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const cors = { 'access-control-allow-origin': '*' };
-export interface Mock { forecast?: object; forecastStatus?: number; sat?: 'ok' | 'bad' | 'old'; map?: boolean; relay?: 'ok' | 'down' | 'missing'; tc?: boolean; backup?: boolean; noah?: boolean; news?: boolean; caps?: C[]; calls: string[] }
+export interface Mock { forecast?: object; forecastStatus?: number; sat?: 'ok' | 'bad' | 'old' | 'blank' | 'empty'; map?: boolean; relay?: 'ok' | 'down' | 'missing'; tc?: boolean; backup?: boolean; noah?: boolean; news?: boolean; caps?: C[]; calls: string[] }
 export async function mock(page: Page, o: Partial<Mock> = {}): Promise<Mock> {
   const m: Mock = { calls: [], ...o };
   const pm = archive(TILE);
@@ -51,6 +52,8 @@ export async function mock(page: Page, o: Partial<Mock> = {}): Promise<Mock> {
     if (u.host.startsWith('gibs')) {
       if (m.sat === 'bad') return r.fulfill({ status: 404, headers: cors, body: '' });
       if (u.pathname.endsWith('.xml')) { const t = hourNow() - (m.sat === 'old' ? 9 : 1) * H; return r.fulfill({ headers: cors, contentType: 'text/xml', body: `<Domains><Domain>2026-01-01T00:00:00Z/${new Date(t).toISOString()}/PT10M</Domain></Domains>` }); }
+      const t = Date.parse(/default\/([^/]+)/.exec(u.pathname)?.[1] ?? '');
+      if (m.sat === 'empty' || (m.sat === 'blank' && t > hourNow() - 1.4 * H)) return r.fulfill({ headers: cors, contentType: 'image/png', body: CLEAR }); // listed but not filled in yet
       return r.fulfill({ headers: cors, contentType: 'image/png', body: PNG });
     }
     if (u.host === 'www.panahon.gov.ph') return r.fulfill({ contentType: 'text/html', body: '<h1>PANaHON test page</h1>' });

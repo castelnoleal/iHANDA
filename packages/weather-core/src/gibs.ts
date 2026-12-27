@@ -23,14 +23,19 @@ export const satelliteTiles = (base: string, time: number) =>
   `${base}/epsg3857/best/${HIMAWARI_IR.id}/default/${iso(time)}/${HIMAWARI_IR.matrixSet}/{z}/{y}/{x}.png`;
 
 /** Lists real image times up to the newest, `step` minutes apart, oldest first. Only times NASA lists are used. */
-export function framesFromDomain(xml: string, count: number, step = 30): number[] {
+export function framesFromDomain(xml: string, count: number, step = 30, last = latestFromDomain(xml)): number[] {
   const spans = (/<Domain>([^<]+)<\/Domain>/.exec(xml)?.[1] ?? '').split(',').map((p) => { const [a, b] = p.trim().split('/').map((x) => Date.parse(x)); return [a!, Number.isFinite(b) ? b! : a!] as const; }).filter(([a]) => Number.isFinite(a));
-  const end = latestFromDomain(xml);
-  return Array.from({ length: count }, (_, i) => end - (count - 1 - i) * step * 60_000).filter((t) => spans.some(([a, b]) => t >= a && t <= b));
+  return Array.from({ length: count }, (_, i) => last - (count - 1 - i) * step * 60_000).filter((t) => spans.some(([a, b]) => t >= a && t <= b));
 }
-export function fetchSatelliteFrames(client: ResilientClient, base: string, count: number, now = Date.now): Promise<number[]> {
+/**
+ * NASA lists a time a few minutes before its picture is filled in, so the newest one can be blank.
+ * `complete` looks at a sample tile, and the loop ends at the newest time that passes.
+ */
+export async function fetchSatelliteFrames(client: ResilientClient, base: string, count: number, complete: (sampleTile: string) => Promise<boolean>, now = Date.now): Promise<number[]> {
   const t = Math.floor(now() / 600_000) * 600_000;
-  return client.request(`${base}/epsg4326/best/1.0.0/${HIMAWARI_IR.id}/default/${HIMAWARI_IR.geoMatrix}/all/${iso(t - 24 * 3_600_000)}--${iso(t)}.xml`, async (r) => framesFromDomain(await r.text(), count));
+  const xml = await client.request(`${base}/epsg4326/best/1.0.0/${HIMAWARI_IR.id}/default/${HIMAWARI_IR.geoMatrix}/all/${iso(t - 24 * 3_600_000)}--${iso(t)}.xml`, (r) => r.text());
+  for (const c of framesFromDomain(xml, 12, 10).reverse()) if (await complete(satelliteTiles(base, c).replace('{z}/{y}/{x}', '4/7/13')).catch(() => false)) return framesFromDomain(xml, count, 30, c);
+  throw new ProviderError('bad-data', 'NASA GIBS has no complete satellite picture from the past two hours.');
 }
 export type Box = [w: number, s: number, e: number, n: number];
 /** One ready-made picture of an area, for the loop that needs no map engine. */
