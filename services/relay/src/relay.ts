@@ -5,7 +5,7 @@
 import type { Coordinates } from '../../../packages/weather-core/src/types';
 import { offset } from '../../../packages/weather-core/src/openMeteo';
 import { AREA_SPEC, rainHours, type AreaReply } from '../../../packages/weather-core/src/metno';
-import PLACES from '../../../apps/web/public/data/places-ph.json';
+import PLACES from '../../../apps/web/public/data/places-ph.json' with { type: 'json' };
 import { inCoverage, whereIs, type PlaceRow } from '../../../packages/weather-core/src/places';
 import { tidyNews, type NewsFeed } from '../../../packages/weather-core/src/news';
 import { parseGdelt, parseRss } from '../../../packages/weather-core/src/newsParse';
