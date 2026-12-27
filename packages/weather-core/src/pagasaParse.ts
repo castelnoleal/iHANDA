@@ -54,9 +54,9 @@ export function pageText(html: string): string {
     .split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
 }
 const ISSUED = /Issued at:?\s*([^\n]{6,60})/i;
-const END = /\n(?:Special Forecasts?|Impact Based Forecasts?|Active Warnings|No Active Warnings|We always find ways|Follow Us|Republic of the Philippines|Thunderstorm Warning \d|As of today, there is no)/i;
-function excerpt(t: string, from: number, max = 900) {
-  let s = t.slice(from, from + 4000);
+const END = /\n(?:Special Forecasts?|Impact Based Forecasts?|GMMA Forecasts?|Thunderstorm (?:Advisory|Information|Watch|Warning) (?:No|Nr|#)|Active Warnings|No Active Warnings|We always find ways|Follow Us|Republic of the Philippines|Thunderstorm Warning \d|As of today, there is no)/i;
+function excerpt(t: string, from: number, max = 3000) {
+  let s = t.slice(from, from + 6000);
   const e = END.exec(s.slice(1)); if (e) s = s.slice(0, e.index + 1);
   return s.length > max ? `${s.slice(0, max).replace(/\s+\S*$/, '')} …` : s.trim();
 }
@@ -70,7 +70,7 @@ function read(id: Bulletin['id'], t: string, url: string, none: RegExp | null, s
 }
 export const readCyclone = (html: string, url: string) => read('cyclone', pageText(html), url, /No Active Tropical Cyclone within the Philippine Area of Responsibility/i, /Tropical Cyclone Bulletin (?:No|Nr|#)[^\n]*|(?:Super Typhoon|Severe Tropical Storm|Tropical Storm|Tropical Depression|Typhoon) ["“'][^\n]+/i);
 export const readAdvisory = (html: string, url: string) => read('advisory', pageText(html), url, /there is no Weather Advisory issued/i, /Weather Advisory (?:No|Nr|#)[^\n]*/i);
-export const readRainfall = (html: string, url: string) => read('rainfall', pageText(html), url, /there is no Heavy Rainfall Warning issued/i, /Heavy Rainfall Warning (?:No|Nr|#)[^\n]*/i);
+export const readRainfall = (html: string, url: string) => read('rainfall', pageText(html), url, /there is no Heavy Rainfall Warning issued/i, /(?:Heavy )?Rainfall (?:Warning|Advisory) ?(?:No\b|Nr\b|#)[^\n]*/i);
 export const readThunderstorm = (html: string, url: string) => read('thunderstorm', pageText(html), url, /there is no Thunderstorm (?:Advisory|Warning|Information) issued/i, /Thunderstorm (?:Advisory|Information|Watch|Warning) (?:No|Nr|#)[^\n]*/i);
 export function readSynopsis(html: string, url: string): Bulletin {
   const t = pageText(html), m = /\nSynopsis:?\s*\n?([^\n]{10,600})/i.exec(`\n${t}`);

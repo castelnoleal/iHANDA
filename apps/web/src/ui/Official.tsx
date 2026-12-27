@@ -16,7 +16,7 @@ export function AlertCard({ a, open }: { a: OfficialAlert; open?: boolean }) {
     </details>
   );
 }
-const NAMES: Record<Bulletin['id'], [string, string]> = { cyclone: ['Tropical cyclone', 'No active tropical cyclone inside the PAR'], advisory: ['Weather advisory', 'None issued'], rainfall: ['Heavy rainfall warning', 'None issued'], thunderstorm: ['Thunderstorm', 'None issued'], synopsis: ['Weather today', ''] };
+const NAMES: Record<Bulletin['id'], [string, string]> = { cyclone: ['Tropical cyclone', 'No active tropical cyclone inside the PAR'], advisory: ['Weather advisory', 'None issued'], rainfall: ['Rainfall warning or advisory', 'None issued'], thunderstorm: ['Thunderstorm', 'None issued'], synopsis: ['Weather today', ''] };
 function BulletinRow({ b }: { b: Bulletin }) {
   const [name, none] = NAMES[b.id];
   return (
@@ -54,7 +54,7 @@ export function Official() {
 /** Shown at the top of Home only when something official applies. */
 export function OfficialBanner() {
   const a = useAlerts(), b = useBulletins(); const { now } = useApp();
-  const tc = b.data?.items.find((x) => x.id === 'cyclone' && x.state === 'issued'), rain = b.data?.items.find((x) => x.id === 'rainfall' && x.state === 'issued');
+  const tc = b.data?.items.find((x) => x.id === 'cyclone' && x.state === 'issued'), rain = b.data?.items.find((x) => x.id === 'rainfall' && x.state === 'issued' && /^heavy rainfall warning/i.test(x.text));
   const fresh = b.data && now - b.data.fetchedAt < 6 * 3_600_000;
   const rows = [...a.here.map((x) => [x.id, x.headline || x.title, x.expires ? `Until ${stamp(x.expires, now)}` : `Issued ${stamp(x.sent, now)}`]), ...(tc && fresh ? [['tc', 'Active tropical cyclone', tc.issued ? `Issued ${tc.issued}` : 'See the bulletin']] : []), ...(rain && fresh ? [['rain', `Heavy rainfall warning, ${OFFICES[b.data!.office]}`, rain.issued ? `Issued ${rain.issued}` : 'See the bulletin']] : [])];
   if (!rows.length) return null;

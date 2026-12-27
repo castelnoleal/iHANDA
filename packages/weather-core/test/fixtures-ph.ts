@@ -12,6 +12,8 @@ export const PAGES = {
   advNone: '<h2>Weather Advisory</h2><p>As of today, there is no Weather Advisory issued.</p>',
   region: '<h4>Rainfall Warning</h4><p>As of today, there is no Heavy Rainfall Warning Issued.</p><h4>Thunderstorm Warning 1</h4><h5>Thunderstorm Information #VISPRSD</h5><p>Issued at 10:00 PM 26 December 2026</p><p>Thunderstorm is LESS LIKELY to develop over Cebu, Bohol within 12 hours.</p><h4>Special Forecasts</h4><p>As of today, there is no Special Forecast Issued.</p>',
   rain: '<h4>Rainfall Warning</h4><h5>Heavy Rainfall Warning No. 3 #VISPRSD</h5><p>Issued at 2:00 PM 27 December 2026</p><p>ORANGE WARNING LEVEL: Cebu</p><h4>Special Forecasts</h4>',
+  // Structure and wording as on PAGASA's Metro Manila page, 27 Dec 2026, shortened.
+  advisory: '<ul><li><a>Rainfall Warning <span>1</span></a></li><li><a>Thunderstorm Warning</a></li><li><a>Special Forecasts <span>1</span></a></li><li><a>GMMA Forecast <span>1</span></a></li></ul><div>Rainfall Advisory No. 5 #NCR_PRSD<br>Weather System: Northeast Monsoon (Amihan)<br>Issued at: 8:00 PM, 27 December 2026(Sunday)<br><br>Light to moderate rains are expected over Metro Manila(Muntinlupa, Taguig).</div><div>As of today, there is no Thunderstorm Warning Issued.</div>',
   weather: '<h3>Daily Weather</h3><p>Issued at: 4:00 AM, 27 December 2026</p><h4>Synopsis</h4><p>Test Northeast Monsoon affecting Luzon.</p>',
 };
 /** A z14 tile whose left half is one level and right half another, for each named layer. */
