@@ -1,0 +1,29 @@
+{
+  "name": "weather-platform",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "places": "node scripts/build-places.mjs",
+    "icons": "node scripts/build-icons.mjs",
+    "dev": "npm run dev -w apps/web",
+    "typecheck": "tsc -p packages/weather-core --noEmit && tsc -p apps/web --noEmit",
+    "test": "vitest run --root packages/weather-core",
+    "build": "npm run build -w apps/web",
+    "test:e2e": "npm run test:e2e -w apps/web",
+    "check": "npm run typecheck && npm test && npm run build && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "cities.json": "^1.1.67",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,63 @@
+import { useState } from 'react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { fetchAirQuality, fetchLatestSatelliteTime, fmt } from '@wx/core';
+import { PANELS, clients, useApp, useHealth, type PanelId, type Settings } from '../lib/app';
+import { APP, URLS } from '../config';
+import { cacheClear } from '../lib/store';
+
+function Pick<K extends keyof Settings>({ k, label, opts }: { k: K; label: string; opts: [Settings[K], string][] }) {
+  const { settings, set } = useApp();
+  return <label className="opt"><span>{label}</span><select value={String(settings[k])} onChange={(e) => set({ [k]: opts.find((o) => String(o[0]) === e.target.value)![0] } as Partial<Settings>)}>{opts.map((o) => <option key={String(o[0])} value={String(o[0])}>{o[1]}</option>)}</select></label>;
+}
+function Switch({ on, onChange, title, hint }: { on: boolean; onChange: (v: boolean) => void; title: string; hint?: string }) {
+  return <label className="sw"><span><b>{title}</b>{hint && <small>{hint}</small>}</span><input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} /></label>;
+}
+const Head = ({ t }: { t: string }) => <header className="top"><a className="icon" href="#/more" aria-label="Back to More"><ArrowLeft size={22} aria-hidden /></a><h1>{t}</h1></header>;
+
+export function More({ section }: { section: string }) {
+  return section === 'status' ? <Status /> : section === 'about' ? <About /> : <Main />;
+}
+function Main() {
+  const { settings: s, set, reset } = useApp();
+  const [msg, setMsg] = useState('');
+  return (
+    <div className="page">
+      <header className="top"><h1>More</h1></header>
+      <ul className="list"><li><a href="#/status"><span><b>Data sources and status</b><small>Check whether each source is working</small></span><ChevronRight size={18} aria-hidden /></a></li><li><a href="#/about"><span><b>About, privacy and credits</b><small>What this version does and does not do</small></span><ChevronRight size={18} aria-hidden /></a></li></ul>
+      <section><h2>Display</h2>
+        <Pick k="theme" label="Theme" opts={[['system', 'Match phone'], ['light', 'Light'], ['dark', 'Dark'], ['amoled', 'Black (AMOLED)'], ['contrast', 'High contrast']]} />
+        <Pick k="text" label="Text size" opts={[['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']]} />
+        <Pick k="temp" label="Temperature" opts={[['C', 'Celsius'], ['F', 'Fahrenheit']]} />
+        <Pick k="wind" label="Wind" opts={[['kmh', 'km/h'], ['ms', 'm/s'], ['kt', 'Knots'], ['mph', 'mph']]} />
+        <Pick k="dist" label="Distance" opts={[['km', 'Kilometres'], ['mi', 'Miles']]} />
+        <Switch title="Reduce motion" on={s.reduceMotion} onChange={(v) => set({ reduceMotion: v })} /></section>
+      <section><h2>Home screen panels</h2>{(Object.keys(PANELS) as PanelId[]).map((id) => <Switch key={id} title={PANELS[id]} on={!s.hidden.includes(id)} onChange={(v) => set({ hidden: v ? s.hidden.filter((x) => x !== id) : [...s.hidden, id] })} />)}</section>
+      <section><h2>Data</h2><Switch title="Low data mode" hint="7 days instead of 14, hourly updates, no air quality" on={s.lowData} onChange={(v) => set({ lowData: v })} />
+        <div className="row"><button className="btn" onClick={() => void cacheClear().then(() => setMsg('Saved forecasts cleared.'))}>Clear saved forecasts</button><button className="btn" onClick={() => { if (confirm('Remove all saved places and go back to Manila?')) { reset(); void cacheClear(); setMsg('Places and forecasts removed from this device.'); } }}>Remove my places</button></div><p role="status">{msg}</p></section>
+    </div>
+  );
+}
+function Status() {
+  const h = useHealth();
+  const { now, place, refresh, load } = useApp();
+  const [busy, setBusy] = useState<string | null>(null);
+  const src = [
+    { id: 'forecast', name: 'Open-Meteo', what: 'Forecast', kind: 'Computer model', lic: 'Free service is for non-commercial use', run: refresh },
+    { id: 'air', name: 'Copernicus CAMS via Open-Meteo', what: 'Air quality', kind: 'Computer model', lic: 'Free service is for non-commercial use', run: () => fetchAirQuality(clients.air, URLS.air, place).then(() => {}) },
+    { id: 'satellite', name: 'Himawari via NASA GIBS', what: 'Satellite clouds', kind: 'Satellite image', lic: 'Open data with credit', run: () => fetchLatestSatelliteTime(clients.satellite, URLS.gibs).then(() => {}) },
+  ];
+  return (
+    <div className="page"><Head t="Data sources and status" /><p>Results are from this device since the app was opened.</p>
+      <ul className="status">{src.map((x) => { const v = h[x.id]!; const ok = v.lastSuccess !== null && (v.lastFailure === null || v.lastSuccess > v.lastFailure), bad = v.lastFailure !== null && !ok; return (
+        <li key={x.id}><div className="head"><h2>{x.what}</h2><span className={`st ${ok ? 'ok' : bad ? 'no' : ''}`}>{ok ? 'Working' : bad ? 'Not working' : 'Not checked yet'}</span></div>
+          <p>{x.name}. {x.kind}. {x.lic}.</p>{ok && <p>Last reply {fmt.ago(v.lastSuccess!, now)}.</p>}{bad && <p className="badtext">{v.lastError}</p>}
+          <button className="btn" disabled={busy !== null || load === 'loading'} onClick={() => { setBusy(x.id); void Promise.resolve(x.run()).catch(() => {}).finally(() => setBusy(null)); }}>{busy === x.id ? 'Checking…' : 'Check now'}</button></li>); })}</ul>
+      <section><h2>Not connected yet</h2><p>PAGASA warnings, Doppler radar, tropical cyclone tracks, lightning, weather stations and hazard maps. The app does not stand in for any of them.</p></section></div>
+  );
+}
+const About = () => (
+  <div className="page"><Head t="About" />
+    <section><h2>{APP.name} 0.1</h2><p>This app adds to official warnings and emergency services. It does not replace them. When PAGASA or your local government says something different, follow them.</p><p>Forecasts are estimates and can be wrong about timing, amount and place.</p></section>
+    <section><h2>Privacy</h2><p>There is no account, tracking or advertising. Your places and settings stay on this device. To get a forecast, the app sends coordinates rounded to about 1 km to Open-Meteo. Map and satellite pictures come from OpenFreeMap and NASA, which see your internet address and the area you view, as any website does.</p></section>
+    <section><h2>Credits</h2><ul className="plain"><li>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>, CC BY 4.0</li><li>Air quality: Copernicus Atmosphere Monitoring Service</li><li>Himawari imagery: Japan Meteorological Agency, through NASA EOSDIS GIBS</li><li>Map: OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors</li><li>Place names: <a href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</a>, CC BY 4.0, trimmed to the Philippines</li><li>Typeface: Barlow, SIL Open Font License</li></ul></section></div>
+);

@@ -1,0 +1,110 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { hourNow, mock, seed } from './mock';
+const cebu = { id: 'c', name: 'Cebu City', area: 'Cebu', lat: 10.32, lon: 123.89 };
+
+test('first run works without permission or an account', async ({ page }) => {
+  await mock(page); await page.goto('/');
+  await page.getByRole('button', { name: 'Start with Manila' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Rain likely');
+  await expect(page.getByRole('link', { name: /^Manila/ })).toBeVisible();
+});
+test('GPS place is named, rounded and marked with its accuracy', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']); await context.setGeolocation({ latitude: 7.07311, longitude: 125.61281, accuracy: 2400 });
+  const m = await mock(page); await seed(page, {}); await page.goto('/#/places');
+  await page.getByRole('button', { name: 'Use my location' }).click();
+  await expect(page.getByRole('link', { name: /^Davao/ })).toContainText('within 2.4 km');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Rain likely');
+  expect(m.calls.some((c) => c.includes('latitude=7.07&longitude=125.61'))).toBe(true); expect(m.calls.join()).not.toContain('7.0731');
+});
+test('denied location explains what to do', async ({ page }) => {
+  await mock(page); await seed(page, {}); await page.goto('/#/places'); await page.getByRole('button', { name: 'Use my location' }).click();
+  await expect(page.getByRole('alert')).toContainText('Location is blocked');
+});
+test('outside the Philippines is refused', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']); await context.setGeolocation({ latitude: 35.6, longitude: 139.7 });
+  await mock(page); await seed(page, {}); await page.goto('/#/places'); await page.getByRole('button', { name: 'Use my location' }).click();
+  await expect(page.getByRole('alert')).toContainText('outside the Philippines');
+});
+test('search, save, label, remove, and Back', async ({ page }) => {
+  await mock(page); await seed(page, {}); await page.goto('/'); await page.getByRole('link', { name: /^Manila/ }).click();
+  await page.getByRole('searchbox').fill('tacloban city'); await page.getByRole('button', { name: /Tacloban/ }).first().click();
+  await expect(page.getByRole('link', { name: /^Tacloban/ })).toBeVisible(); await page.getByRole('link', { name: /^Tacloban/ }).click();
+  await page.getByRole('button', { name: /^Save Tacloban/ }).click(); await page.getByLabel('Label for Tacloban').selectOption('home');
+  await page.reload(); await expect(page.getByLabel('Label for Tacloban')).toHaveValue('home');
+  await page.getByRole('button', { name: 'Remove Tacloban' }).click(); await expect(page.getByText('Save the places you check often')).toBeVisible();
+  await page.goBack(); await expect(page).toHaveURL(/#\/home$/);
+});
+test('chart reads out with the keyboard and has a table', async ({ page }) => {
+  await mock(page); await seed(page, {}); await page.goto('/');
+  const r = page.getByRole('slider', { name: 'Hour to read' }); const a = await r.getAttribute('aria-valuetext'); await r.press('ArrowRight'); expect(await r.getAttribute('aria-valuetext')).not.toBe(a);
+  await page.getByRole('button', { name: '48 h' }).click(); await page.getByRole('button', { name: 'Show as table' }).click(); await expect(page.getByRole('row')).toHaveCount(49);
+});
+test('provider failure with nothing saved shows an error, not numbers', async ({ page }) => {
+  await mock(page, { forecastStatus: 500 }); await seed(page, {}); await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('Couldn’t load the forecast'); await expect(page.getByText('°')).toHaveCount(0);
+});
+test('failure keeps the saved forecast and says so', async ({ page }) => {
+  const m = await mock(page); await seed(page, {}); await page.goto('/'); await expect(page.getByRole('heading', { level: 1 })).toContainText('Rain');
+  m.forecastStatus = 400; await page.getByRole('button', { name: 'Refresh forecast' }).click();
+  await expect(page.getByRole('alert')).toContainText('Couldn’t update'); await expect(page.getByRole('heading', { level: 1 })).toContainText('Rain');
+});
+test('old saved data is marked, and expired data is withheld', async ({ page }) => {
+  const m = await mock(page, { forecast: { days: 2, rain: undefined, chance: undefined } }); await seed(page, {}); await page.clock.install(); await page.goto('/'); await expect(page.getByRole('heading', { level: 1 })).toContainText('Mostly dry');
+  m.forecastStatus = 400; await page.clock.setSystemTime(Date.now() + 5 * 3_600_000); await page.reload();
+  await expect(page.getByText(/saved 5 h ago/)).toBeVisible(); await expect(page.getByText(/This is old/)).toBeVisible();
+  await page.clock.setSystemTime(Date.now() + 60 * 3_600_000); await page.reload();
+  await expect(page.getByText('This saved forecast has run out')).toBeVisible(); await expect(page.locator('.hero')).toHaveCount(0);
+});
+test('missing values show as dashes', async ({ page }) => {
+  await mock(page, { forecast: { rain: () => null } }); await seed(page, {}); await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('No rain outlook available');
+});
+test('map loads, shows the image time, and a tap picks a place', async ({ page }) => {
+  await mock(page, { sat: 'ok' }); await seed(page, { 'wx.place': cebu }); await page.goto('/#/map');
+  await expect(page.locator('.pin.main')).toBeVisible({ timeout: 20_000 }); await page.getByRole('button', { name: 'Map layers' }).click(); await page.getByRole('switch', { name: /Satellite/ }).check();
+  await expect(page.getByText(/Clouds at .*h ago/)).toBeVisible(); await page.getByRole('button', { name: 'Map layers' }).click();
+  await page.locator('canvas').click({ position: { x: 190, y: 420 } }); await page.getByRole('button', { name: 'See forecast' }).click(); await expect(page).toHaveURL(/home/);
+});
+test('old satellite image is flagged; a missing one is never drawn', async ({ page }) => {
+  const m = await mock(page, { sat: 'old' }); await seed(page, { 'wx.place': cebu }); await page.goto('/#/map'); await expect(page.locator('.pin.main')).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Map layers' }).click(); const s = page.getByRole('switch', { name: /Satellite/ }); await s.check(); await expect(page.getByText(/Old image/)).toBeVisible();
+  await s.uncheck(); m.sat = 'bad'; m.calls.length = 0; await s.click(); await expect(page.getByText(/Satellite images are unavailable/)).toBeVisible(); expect(m.calls.some((c) => c.endsWith('.png'))).toBe(false);
+});
+test('map failure offers a retry', async ({ page }) => {
+  await mock(page, { map: false }); await seed(page, {}); await page.goto('/#/map'); await expect(page.getByText('Map unavailable')).toBeVisible({ timeout: 20_000 });
+});
+test('tracker labels itself as a model and moves through hours', async ({ page }) => {
+  await mock(page); await seed(page, { 'wx.place': cebu }); await page.goto('/#/tracker'); await expect(page.getByText('This is a forecast model, not radar.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No rain forecast around you' })).toBeVisible(); await page.getByRole('slider', { name: 'Hour' }).fill('2'); await expect(page.getByRole('heading', { name: /Nearest forecast rain is about/ })).toBeVisible();
+});
+test('alerts never imply official coverage', async ({ page }) => {
+  await mock(page); await seed(page, {}); await page.goto('/#/alerts'); await expect(page.getByText('An empty screen here does not mean there are none')).toBeVisible(); await expect(page.getByText('Heavy rain')).toBeVisible();
+  await expect(page.getByRole('link', { name: /^PAGASA/ })).toHaveAttribute('href', 'https://www.pagasa.dost.gov.ph');
+});
+test('settings persist; low data asks for less', async ({ page }) => {
+  const m = await mock(page); await seed(page, {}); await page.goto('/#/more'); await page.getByLabel('Theme').selectOption('amoled'); await page.getByLabel('Temperature').selectOption('F'); await page.getByRole('switch', { name: 'Air quality', exact: true }).uncheck(); await page.getByRole('switch', { name: /Low data/ }).check();
+  await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'amoled'); m.calls.length = 0;
+  await page.goto('/#/home'); await page.getByRole('button', { name: 'Refresh forecast' }).click(); await expect.poll(() => m.calls.some((c) => c.includes('forecast_days=7'))).toBe(true); expect(m.calls.some((c) => c.includes('air-quality'))).toBe(false);
+});
+test('status page reports each source', async ({ page }) => {
+  await mock(page, { sat: 'bad' }); await seed(page, {}); await page.goto('/#/status'); await page.getByRole('button', { name: 'Check now' }).nth(2).click(); await expect(page.getByText('Not working')).toBeVisible(); await expect(page.getByText('Working', { exact: true }).first()).toBeVisible();
+});
+for (const theme of ['light', 'dark', 'amoled', 'contrast']) test(`accessibility and no sideways scroll: ${theme}`, async ({ page }) => {
+  await mock(page); await seed(page, { 'wx.settings': { theme } });
+  for (const r of ['home', 'places', 'tracker', 'alerts', 'more', 'status', 'about']) {
+    await page.goto(`/#/${r}`); await page.waitForTimeout(400);
+    const x = await new AxeBuilder({ page }).analyze(); expect(x.violations.map((v) => `${r}: ${v.id} ${v.nodes.map((n) => n.target).join()}`)).toEqual([]);
+    for (const width of [320, 390]) { await page.setViewportSize({ width, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${r} at ${width}`).toBeLessThanOrEqual(0); }
+  }
+});
+test.describe('installed', () => {
+  test.use({ serviceWorkers: 'allow' });
+  test('opens offline with the last forecast', async ({ page, context }) => {
+    await mock(page); await seed(page, {}); await page.goto('/'); await expect(page.getByRole('heading', { level: 1 })).toContainText('Rain');
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; }); await page.waitForTimeout(1500);
+    await context.setOffline(true); await page.reload();
+    await expect(page.getByText('You’re offline')).toBeVisible(); await expect(page.getByRole('heading', { level: 1 })).toContainText('Rain'); await page.goto('/#/places'); await page.getByRole('searchbox').fill('legazpi'); await expect(page.getByRole('button', { name: /Albay/ }).first()).toBeVisible();
+  });
+});
+void hourNow;
