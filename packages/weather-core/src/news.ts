@@ -1,6 +1,6 @@
 import { ProviderError } from './resilience';
 import { fold } from './places';
-/** `about` is a short extract used only to match places. It is never shown. */
+/** `about` is the publisher's own short feed summary. */
 export interface NewsItem { title: string; url: string; domain: string; seen: number; about: string }
 export interface NewsFeed { fetchedAt: number; items: NewsItem[]; working: string[]; failed: string[] }
 
@@ -29,3 +29,8 @@ export function checkNews(j: unknown): NewsFeed {
   if (!f || typeof f.fetchedAt !== 'number' || !Array.isArray(f.items)) throw new ProviderError('bad-data', 'The news relay gave an unexpected reply.');
   return f;
 }
+
+export type NewsTopic = 'volcano' | 'quake' | 'landslide' | 'typhoon' | 'flood' | 'heat' | 'relief' | 'rain' | 'news';
+const TOPICS: [NewsTopic, RegExp][] = [['volcano', /volcan|kanlaon|mayon|taal|bulusan|\bash ?fall/i], ['quake', /quake|lindol|aftershock|tsunami|magnitude|phivolcs/i], ['landslide', /landslide|mudslide/i], ['typhoon', /typhoon|bagyo|storm|cyclone|signal no|low[- ]pressure|\blpa\b/i], ['flood', /flood|baha/i], ['heat', /heat|drought|el ni/i], ['relief', /evacu|relief|displaced|calamity|ndrrmc|donat/i], ['rain', /rain|ulan|habagat|amihan|monsoon|shear line|weather|pagasa|panahon/i]];
+/** What a story is mostly about, to choose its picture. The headline counts before the summary. */
+export const newsTopic = (n: Pick<NewsItem, 'title' | 'about'>): NewsTopic => (TOPICS.find(([, r]) => r.test(n.title)) ?? TOPICS.find(([, r]) => r.test(n.about)))?.[0] ?? 'news';

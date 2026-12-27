@@ -91,3 +91,14 @@ export function useNews() {
   const r = useRemote<NewsFeed>('news', (settings.lowData ? 60 : 20) * MIN, loadNews, (d) => d.fetchedAt);
   return { ...r, ...(r.data ? splitNews(r.data, place) : { local: [], national: [] }) };
 }
+
+/** Whether a page's owner lets it be shown inside this app. null while checking. */
+export function useEmbed(url: string | null): 'yes' | 'no' | 'unknown' | null {
+  const [s, set] = useState<{ url: string; v: 'yes' | 'no' | 'unknown' } | null>(null);
+  useEffect(() => {
+    if (!url) return; let on = true;
+    relay().then((r) => fetch(`${r}/api/frame?url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(12_000) })).then((r) => r.json()).then((j: { embed?: 'yes' | 'no' }) => j.embed ?? 'unknown').catch(() => 'unknown' as const).then((v) => { if (on) set({ url, v }); });
+    return () => { on = false; };
+  }, [url]);
+  return s?.url === url ? s!.v : null;
+}

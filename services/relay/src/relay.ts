@@ -16,7 +16,7 @@ export const FEED = 'http://publicalert.pagasa.dost.gov.ph/feeds/';
 const CAP_PREFIX = 'https://src.panahon.gov.ph/cap-tool/output/';
 const SITE = 'https://www.pagasa.dost.gov.ph';
 const FRESH = 5 * 60_000, KEEP = 24 * 3600, DAYS = 3 * 86_400_000, MAX_CAPS = 30;
-const UA = 'iHANDA/0.3 https://ihanda.nolealtohka.workers.dev https://github.com/castelnoleal/iHANDA';
+const UA = 'iHANDA/0.4 https://ihanda.nolealtohka.workers.dev https://github.com/castelnoleal/iHANDA';
 const CORS = { 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' };
 
 export interface Store { get(k: string): Promise<string | null>; put(k: string, v: string, seconds: number): Promise<void>; getBytes(k: string): Promise<ArrayBuffer | null>; putBytes(k: string, v: ArrayBuffer, seconds: number): Promise<void> }
@@ -75,6 +75,16 @@ export async function loadNews(d: Deps): Promise<NewsFeed> {
   }));
   if (!working.length) throw new Error('No news source answered');
   return { fetchedAt: d.now(), items: tidyNews(all.flat(), d.now()).slice(0, 120), working, failed };
+}
+
+/** Sites the app may show inside itself: the news feeds it already lists, and PAGASA's live map. */
+const FRAMEABLE = ['philstar.com', 'inquirer.net', 'rappler.com', 'gmanetwork.com', 'mindanews.com', 'pia.gov.ph', 'panahon.gov.ph'];
+/** Reads a page's own headers to see whether its owner lets other apps embed it. The answer is respected, never worked around. */
+export async function frameRule(d: Deps, raw: string): Promise<{ fetchedAt: number; embed: 'yes' | 'no' | 'unknown' }> {
+  const r = await d.fetch(raw, { headers: { 'user-agent': UA }, redirect: 'follow', signal: AbortSignal.timeout(10_000) });
+  void r.body?.cancel(); const xfo = r.headers.get('x-frame-options'), anc = /frame-ancestors([^;]*)/i.exec(r.headers.get('content-security-policy') ?? '')?.[1]?.trim();
+  if (!r.ok) return { fetchedAt: d.now(), embed: 'unknown' };
+  return { fetchedAt: d.now(), embed: anc !== undefined ? (/(^|\s)(\*|https:)(\s|$)/.test(anc) ? 'yes' : 'no') : xfo ? 'no' : 'yes' };
 }
 
 /** Feed for instApped's background checker: the newest PAGASA alert, heavy rainfall warning or cyclone bulletin for a place. */
@@ -143,7 +153,12 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
       if (!Object.hasOwn(OFFICES, o)) return json({ error: 'Unknown office' }, 400);
       return json(await cached(d, `bulletins:${o}`, () => loadBulletins(d, o as Office)));
     }
-    if (u.pathname === '/api/news') return json(await cached(d, 'news', () => loadNews(d), 15 * 60_000));
+    if (u.pathname === '/api/news') return json(await cached(d, 'news2', () => loadNews(d), 15 * 60_000));
+    if (u.pathname === '/api/frame') {
+      let t: URL; try { t = new URL(u.searchParams.get('url') ?? ''); } catch { return json({ error: 'Bad address' }, 400); }
+      if (t.protocol !== 'https:' || t.port || t.username || !FRAMEABLE.some((h) => t.hostname === h || t.hostname.endsWith(`.${h}`))) return json({ error: 'Not a listed site' }, 400);
+      return json(await cached(d, `frame:${t.origin}${t.pathname}`, () => frameRule(d, t.href), 24 * 3_600_000));
+    }
     if (u.pathname.startsWith('/api/noah/')) return await noahPiece(d, u.pathname);
     if (u.pathname === '/api/notify') return json(await loadNotice(d, place(u)));
     if (u.pathname === '/api/area') {

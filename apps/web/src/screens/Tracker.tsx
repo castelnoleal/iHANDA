@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { compass, fetchAreaRain, fetchBackupArea, fmt, rainIntensity, type AreaRain } from '@wx/core';
+import { MapTabs } from './MapTabs';
 import { clients, useApp } from '../lib/app';
 import { URLS, relay } from '../config';
 import { cacheGet, cacheSet } from '../lib/store';
@@ -34,7 +35,7 @@ export function Tracker() {
   const C = 160, S = 118;
   return (
     <div className="page">
-      <header className="top"><h1>Rain around {place.name}</h1></header>
+      <MapTabs on="tracker" /><header className="top"><h1>Rain around {place.name}</h1></header>
       <p className="note">This is a forecast model, not radar. It cannot see a shower forming right now.</p>
       <div className="seg" role="group" aria-label="Distance">{RADII.map((r) => <button key={r} aria-pressed={r === radius} onClick={() => setRadius(r)}>{fmt.distance(r, s.dist)}</button>)}</div>
       {err && <div className="note bad" role="alert"><b>Couldn’t update</b><p>{online ? err : 'You’re offline.'}</p><button className="btn" onClick={() => void load(true)}>Try again</button></div>}

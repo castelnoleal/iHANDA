@@ -4,7 +4,7 @@ import { URLS, relay } from '../config';
 import { cacheDelete, cacheGet, cacheSet, loadLocal, saveLocal } from './store';
 
 export interface Place extends Coordinates { id: string; name: string; area: string; label?: 'home' | 'work'; gps?: boolean; accuracy?: number }
-export const PANELS = { hazards: 'Project NOAH hazards', news: 'Local news', heat: 'Heat index', details: 'Current details', days: 'Daily forecast', sun: 'Sun and moon', air: 'Air quality' } as const;
+export const PANELS = { tips: 'What to bring', satellite: 'Satellite clouds', hazards: 'Project NOAH hazards', news: 'News', heat: 'Heat index', details: 'Current details', sun: 'Sun and moon', air: 'Air quality' } as const;
 export type PanelId = keyof typeof PANELS;
 export interface Settings { theme: 'system' | 'light' | 'dark' | 'amoled' | 'contrast'; text: 'normal' | 'large' | 'larger'; temp: TempUnit; wind: WindUnit; dist: DistUnit; reduceMotion: boolean; lowData: boolean; hidden: PanelId[]; notify: boolean }
 const DEFAULTS: Settings = { theme: 'system', text: 'normal', temp: 'C', wind: 'kmh', dist: 'km', reduceMotion: false, lowData: false, hidden: [], notify: false };

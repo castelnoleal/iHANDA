@@ -29,7 +29,7 @@ export async function mock(page: Page, o: Partial<Mock> = {}): Promise<Mock> {
   const caps = m.caps ?? [{ id: 'cebu', sent: hourNow() - H, expires: hourNow() + 9 * H, poly: box(10.3, 123.9, 0.4) }, { id: 'bicol', sent: hourNow() - 2 * H, expires: hourNow() + 5 * H, poly: box(13.2, 123.7, 0.4), area: 'Albay' }];
   const upstream = async (u: unknown) => { const s = String(u); const c = caps.find((x) => s.endsWith(`/${x.id}.cap`)); const body = s === FEED ? feed(caps) : c ? cap(c) : s.includes('severe-weather') ? (m.tc ? PAGES.tcOn : PAGES.tcNone) : s.includes('advisory') ? PAGES.advNone : s.includes('regional') ? PAGES.region : PAGES.weather; return new Response(body); };
   const other = async (u: unknown, o?: RequestInit) => { const s = String(u); const r = /bytes=(\d+)-(\d+)/.exec((o?.headers as Record<string, string> | undefined)?.range ?? ''); if (r) return m.noah === false ? new Response('', { status: 503 }) : new Response(pm.subarray(+r[1]!, +r[2]! + 1) as never, { status: 206 }); if (s.includes('philstar.com/rss/headlines') && m.news !== false) return new Response(RSS(hourNow())); if (s.includes('api.met.no') && m.backup !== false) return new Response(JSON.stringify(metNo(hourNow()))); if (/rss|feed|gdelt|met\.no/.test(s) && !s.includes('publicalert')) return new Response('', { status: 503 }); return upstream(u); };
-  await page.route(/\/api\/(alerts|bulletins|news|noah|forecast|area|notify)/, async (r) => {
+  await page.route(/\/api\/(alerts|bulletins|news|noah|forecast|area|notify|frame)/, async (r) => {
     if (m.relay === 'down') return r.fulfill({ status: 502, json: { error: 'x' } });
     if (m.relay === 'missing') return r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html>' });
     const res = await handle(new Request(r.request().url()), { fetch: other as never, now: Date.now, store: { get: async () => null, put: async () => {}, getBytes: async () => null, putBytes: async () => {} } }); return r.fulfill({ status: res.status, contentType: res.headers.get('content-type')!, body: Buffer.from(await res.arrayBuffer()) });
@@ -53,6 +53,7 @@ export async function mock(page: Page, o: Partial<Mock> = {}): Promise<Mock> {
       if (u.pathname.endsWith('.xml')) { const t = hourNow() - (m.sat === 'old' ? 9 : 1) * H; return r.fulfill({ headers: cors, contentType: 'text/xml', body: `<Domains><Domain>2026-01-01T00:00:00Z/${new Date(t).toISOString()}/PT10M</Domain></Domains>` }); }
       return r.fulfill({ headers: cors, contentType: 'image/png', body: PNG });
     }
+    if (u.host === 'www.panahon.gov.ph') return r.fulfill({ contentType: 'text/html', body: '<h1>PANaHON test page</h1>' });
     if (u.host === 'tiles.openfreemap.org' && m.map !== false) return r.fulfill({ headers: cors, json: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': u.pathname.includes('dark') ? '#1b2a31' : '#d5e1e5' } }] } });
     return r.abort();
   });

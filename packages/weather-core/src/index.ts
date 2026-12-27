@@ -3,3 +3,4 @@ export * from './derived'; export * from './places'; export * from './astro'; ex
 export type { TempUnit, WindUnit, DistUnit } from './units';
 export * from './pagasa'; export * from './noah'; export * from './news';
 export * from './metno';
+export * from './suggest';

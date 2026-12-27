@@ -9,11 +9,11 @@ function Status({ children }: { children: (r: HazardReport) => React.ReactNode }
   const h = useHazards();
   return h.data ? <>{children(h.data)}</> : h.error ? <div className="note bad"><b>Hazard maps didn’t load</b><p>{h.error}</p><button className="btn" onClick={h.reload}>Try again</button></div> : <p role="status">Checking Project NOAH maps…</p>;
 }
+const WORD = ['None mapped', 'Low', 'Medium', 'High'];
 export function HazardPanel() {
-  const { place } = useApp();
-  return <section aria-labelledby="hz"><h2 id="hz">Hazards at this spot</h2>
-    <Status>{(r) => <><table className="haz"><thead><tr><th scope="col">Hazard</th><th scope="col">At the pin</th><th scope="col">Within 1 km</th></tr></thead><tbody>{GROUPS.map(([n, d, ids]) => <tr key={n}><th scope="row">{n}<small>{d}</small></th><td><Level v={max(r, ids, 'pin')} /></td><td><Level v={max(r, ids, 'near')} /></td></tr>)}</tbody></table>
-      <p>Project NOAH. {HAZARD_NOTE} {place.gps ? '' : `The pin is the centre of ${place.name}, not your address.`} <a href="#/hazards">All hazard levels</a></p></>}</Status></section>;
+  return <section aria-labelledby="hz"><div className="head"><h2 id="hz">Hazards nearby</h2><a href="#/hazards">All hazard levels</a></div>
+    <Status>{(r) => <><ul className="hz3">{GROUPS.map(([n, , ids]) => { const v = max(r, ids, 'near'); return <li key={n}><span>{n}</span><b className={`lvl h${v}`}>{WORD[v]}</b></li>; })}</ul>
+      <p className="mute">Highest level within 1 km in a severe event, from Project NOAH. Not live.</p></>}</Status></section>;
 }
 export function HazardDetail() {
   const { place } = useApp();

@@ -42,3 +42,10 @@ Project NOAH's live sensor data is not included: no public feed for it was found
 - Missing values stay missing and show as a dash.
 - A satellite picture is drawn only after its time is confirmed.
 - Forecasts older than 3 hours are marked. Forecasts that no longer cover the present are withheld.
+
+## Added in 0.4
+
+- **Satellite loop.** Seven Himawari infrared pictures, 30 minutes apart, from NASA GIBS (WMS on Home, tiles on the map). Only times that GIBS lists are requested. Each picture shows its own time.
+- **PANaHON.** PAGASA's live map is shown in a frame as PAGASA publishes it. The app's owner states that PAGASA places no restriction on embedding it. The relay reads the page's own embedding headers, and the app shows satellite pictures instead if they say no.
+- **News reader.** Shows the summary each publisher puts in its own feed. The full page opens inside the app only when that publisher's headers allow embedding. Full text is never copied.
+- **Suggestions and backdrop.** Plain rules on forecast values in `suggest.ts`. They are not official advice.
