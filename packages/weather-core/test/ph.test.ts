@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { ResilientClient, activeAlerts, assessHazards, checkFeed, covers, fetchNews, mergeNews, newsQuery, officeFor, parseNews, toTile } from '../src';
+import { activeAlerts, assessHazards, checkFeed, covers, mentions, officeFor, parseMetNo, rainOutlook, symbolCode, tidyNews, toTile } from '../src';
 import { pageText, readAdvisory, readCyclone, readRainfall, readSynopsis, readThunderstorm } from '../src/pagasaParse';
-import { FEED, handle, loadAlerts, type Deps } from '../../../services/relay/src/relay';
-import { NEWS, PAGES, box, cap, feed, hazardTile, type C } from './fixtures-ph';
+import { parseGdelt, parseRss } from '../src/newsParse';
+import { FEED, FEEDS, NOAH, handle, loadAlerts, loadNews, type Deps } from '../../../services/relay/src/relay';
+import { PAGES, RSS, box, cap, feed, hazardTile, metNo, type C } from './fixtures-ph';
 
 const T = Date.UTC(2026, 11, 27, 8), H = 3_600_000, cebu = { lat: 10.3157, lon: 123.8854 };
 function deps(cs: C[], over: Record<string, string | number> = {}) {
   const store = new Map<string, string>(), calls: string[] = []; const d = { t: T, down: false };
   const f = async (u: unknown) => { const s = String(u); calls.push(s); if (d.down) return new Response('', { status: 503 }); const o = over[s]; if (typeof o === 'number') return new Response('', { status: o }); if (o) return new Response(o); if (s === FEED) return new Response(feed(cs)); const c = cs.find((x) => s.endsWith(`/${x.id}.cap`)); if (c) return new Response(cap(c));
     if (s.includes('severe-weather')) return new Response(PAGES.tcNone); if (s.includes('weather-advisory')) return new Response(PAGES.advNone); if (s.includes('regional')) return new Response(PAGES.region); if (s.endsWith('/weather')) return new Response(PAGES.weather); return new Response('', { status: 404 }); };
-  const x: Deps = { fetch: f as never, now: () => d.t, store: { get: async (k) => store.get(k) ?? null, put: async (k, v) => void store.set(k, v) } };
+  const x: Deps = { fetch: f as never, now: () => d.t, store: { get: async (k) => store.get(k) ?? null, put: async (k, v) => void store.set(k, v), getBytes: async () => null, putBytes: async () => {} } };
   return { x, d, calls, get: (p: string) => handle(new Request(`https://a.test${p}`), x) };
 }
 const base = { sent: T - H, expires: T + 6 * H, poly: box(10.3, 123.9, 0.3) };
@@ -60,9 +61,30 @@ describe('Project NOAH', () => {
   it('treats empty squares as none mapped and passes failures on', async () => { expect((await assessHazards(async () => undefined, cebu)).flood_5yr).toEqual({ pin: 0, near: 0 }); await expect(assessHazards(async () => { throw new Error('net'); }, cebu)).rejects.toThrow('net'); });
 });
 describe('news', () => {
-  it('asks for the town and province together', () => { expect(newsQuery({ name: 'San Jose', area: 'Antique' })).toMatch(/^"San Jose" "Antique" \(/); expect(newsQuery({ name: 'Cebu City', area: 'Cebu' })).toMatch(/^"Cebu" \(/); expect(newsQuery({ name: 'Quezon City', area: 'Metro Manila' })).toMatch(/^"Quezon" Manila/); expect(newsQuery(null)).toContain('sourcecountry:philippines'); });
-  it('removes repeats, sorts, and spots plain-text errors', async () => {
-    const a = parseNews(NEWS(T, 'cebu'), true); expect(a).toHaveLength(2); expect(a[0]!.seen).toBe(T - H); expect(mergeNews(a, a)).toHaveLength(2); expect(() => parseNews('Please limit requests to one every 5 seconds', true)).toThrow(/slow down/);
-    const c = new ResilientClient('n', { fetch: (async () => new Response(NEWS(T, 'x'))) as never }); expect(await fetchNews(c, 'https://g.test/doc', null)).toHaveLength(2);
+  it('keeps recent weather and disaster headlines with safe links, once each', () => { const n = tidyNews(parseRss(RSS(T)), T); expect(n.map((x) => x.title)).toEqual(['Flood hits Cebu City & nearby towns', 'Typhoon enters PAR']); expect(n[0]!.about).toBe('Rain fell.'); expect(() => parseRss('<html></html>')).toThrow(); expect(() => parseGdelt('Please limit requests')).toThrow(); });
+  it('matches places without mixing up shared town names', () => {
+    const n = (title: string) => ({ title, url: '', domain: '', seen: 0, about: '' });
+    expect(mentions(n('Flood in Cebu'), { name: 'Cebu City', area: 'Cebu' })).toBe(true); expect(mentions(n('Flood in San Jose, Nueva Ecija'), { name: 'San Jose', area: 'Antique' })).toBe(false); expect(mentions(n('Fire in Quezon City floods'), { name: 'Quezon City', area: 'Metro Manila' })).toBe(true); expect(mentions(n('Flood in Davao City'), { name: 'Cebu City', area: 'Cebu' })).toBe(false);
   });
+  it('relay survives failed feeds and names them', async () => { const q = deps([], { [FEEDS[0]!]: RSS(T) }); const f = await loadNews(q.x); expect(f.items).toHaveLength(2); expect(f.working).toEqual(['philstar.com']); expect(f.failed.length).toBe(FEEDS.length); await expect(loadNews(deps([]).x)).rejects.toThrow('No news source'); });
+});
+describe('hazard map pieces', () => {
+  const q = () => { const store = new Map<string, ArrayBuffer>(); const seen: string[] = []; const x: Deps = { now: () => T, fetch: (async (u: string, o: RequestInit) => { const r = (o.headers as Record<string, string>).range!; seen.push(`${u} ${r}`); return new Response(new Uint8Array(4), { status: 206 }); }) as never, store: { get: async () => null, put: async () => {}, getBytes: async (k) => store.get(k) ?? null, putBytes: async (k, v) => void store.set(k, v) } }; return { x, seen, get: (p: string) => handle(new Request(`https://a.test${p}`), x) }; };
+  it('asks only for the NOAH file, once per piece', async () => { const a = q(); const r = await a.get('/api/noah/100-4'); expect(r.status).toBe(200); expect((await r.arrayBuffer()).byteLength).toBe(4); await a.get('/api/noah/100-4'); expect(a.seen).toEqual([`${NOAH} bytes=100-103`]); });
+  it('refuses bad or huge ranges and full-file replies', async () => { const a = q(); for (const p of ['/api/noah/1-99999999', '/api/noah/x-1', '/api/noah/1-0', '/api/noah/1-4/../../x']) expect((await a.get(p)).status).toBeGreaterThanOrEqual(400); expect(a.seen).toEqual([]); const b = q(); b.x.fetch = (async () => new Response('all', { status: 200 })) as never; expect((await b.get('/api/noah/0-4')).status).toBe(502); });
+});
+describe('backup forecast', () => {
+  it('reads MET Norway without inventing what it lacks', () => {
+    const f = parseMetNo(metNo(T) as never, cebu, T); expect(f.hours).toHaveLength(60); expect(f.hours[5]).toMatchObject({ rain: 4, code: 82, rainChance: null, apparent: null, visibility: null, windSpeed: 18 }); expect(f.meta.issuedAt).toBe(T - H);
+    expect(f.days[0]!.time).toBe(Date.UTC(2026, 11, 26, 16)); expect(f.days.every((d, i, a) => i === 0 || d.time - a[i - 1]!.time === 24 * H)).toBe(true); expect(f.days[5]).toMatchObject({ max: 33, min: 24, rain: 6 }); expect(Math.abs(f.days[0]!.sunrise! - Date.UTC(2026, 11, 26, 22))).toBeLessThan(15 * 60_000); expect(rainOutlook(f, T)).toMatchObject({ kind: 'rain-later', from: T + 5 * H });
+    expect(() => parseMetNo({}, cebu, T)).toThrow(/incomplete/); expect(symbolCode('lightrainandthunder')).toBe(95); expect(symbolCode('weird')).toBeNull();
+  });
+  it('relay rounds the place, caches 3 hours and keeps the true fetch time', async () => {
+    const url = 'https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=10.32&lon=123.89'; const q = deps([], { [url]: JSON.stringify(metNo(T)) }); await q.get('/api/forecast?lat=10.3157&lon=123.8854'); q.d.t += 2 * H; const j = (await (await q.get('/api/forecast?lat=10.32&lon=123.89')).json()) as { fetchedAt: number }; expect(j.fetchedAt).toBe(T); expect(q.calls).toEqual([url]); expect((await q.get('/api/forecast?lat=48&lon=2')).status).toBe(400);
+  });
+});
+describe('background notices', () => {
+  const ask = async (q: ReturnType<typeof deps>, s = '?lat=10.32&lon=123.89') => (await (await q.get(`/api/notify${s}`)).json()) as { announcement?: { id: string; body: string } };
+  it('announces the newest alert covering the place, and nothing otherwise', async () => { const cs = [{ id: 'a', ...base, sent: T - 2 * H }, { id: 'b', ...base }, { id: 'c', ...base, poly: box(14.6, 121, 0.2) }]; expect((await ask(deps(cs))).announcement).toMatchObject({ id: 'pagasa-b', body: 'TEST flood advisory b' }); expect(await ask(deps(cs), '?lat=7&lon=125')).toEqual({}); expect(await ask(deps(cs), '')).toEqual({}); });
+  it('announces a new cyclone bulletin to everyone', async () => { const q = deps([], { 'https://www.pagasa.dost.gov.ph/tropical-cyclone/severe-weather-bulletin': PAGES.tcOn }); expect((await ask(q, '')).announcement!.id).toBe('tc-05:00 PM, 27 December 2026'); });
 });

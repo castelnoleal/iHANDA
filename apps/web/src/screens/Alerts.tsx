@@ -3,6 +3,7 @@ import { HEAT_TEXT, fmt, headsUps, heatLevel, rainIntensity, type HeadsUp } from
 import { useApp } from '../lib/app';
 import { OFFICIAL } from '../config';
 import { Official } from '../ui/Official';
+import { NotifySwitch } from '../ui/NotifySwitch';
 import { PlaceBar } from '../ui/PlaceBar';
 export function Alerts() {
   const { forecast: f, fresh, now, place, settings: s } = useApp();
@@ -19,6 +20,7 @@ export function Alerts() {
       <header className="top"><h1>Alerts</h1></header>
       <PlaceBar />
       <Official />
+      <section><h2>Notifications</h2><NotifySwitch /></section>
       <section><h2>From the forecast for {place.name}</h2>
         <p>Worked out by this app from the next 48 hours of the forecast. These are not official warnings.</p>
         {list === null ? <p className="note">No usable forecast is loaded for this place.</p> : list.length === 0 ? <p className="note">Nothing in the forecast passes the app’s limits for rain, wind, heat, UV or thunderstorms.</p> :

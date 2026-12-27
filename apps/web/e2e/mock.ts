@@ -1,7 +1,7 @@
 /** Network stand-ins for tests. Values are invented and never ship in the app. */
 import type { Page } from '@playwright/test';
 import { rawForecast } from '../../../packages/weather-core/test/fixture.ts';
-import { NEWS, box, cap, feed, hazardTile, PAGES, type C } from '../../../packages/weather-core/test/fixtures-ph.ts';
+import { RSS, metNo, box, cap, feed, hazardTile, PAGES, type C } from '../../../packages/weather-core/test/fixtures-ph.ts';
 import { FEED, handle } from '../../../services/relay/src/relay.ts';
 import { toTile } from '../../../packages/weather-core/src/noah.ts';
 const H = 3_600_000;
@@ -21,18 +21,19 @@ export const hourNow = () => Math.floor(Date.now() / H) * H;
 export const wetSpell = { days: 14, rain: (h: number) => (h >= 3 && h < 7 ? [1.2, 5.4, 9.1, 2.2][h - 3]! : h >= 27 && h < 30 ? 2.4 : 0), chance: (h: number) => (h >= 3 && h < 7 ? [55, 72, 86, 60][h - 3]! : h >= 27 && h < 30 ? 58 : 12) };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const cors = { 'access-control-allow-origin': '*' };
-export interface Mock { forecast?: object; forecastStatus?: number; sat?: 'ok' | 'bad' | 'old'; map?: boolean; relay?: 'ok' | 'down' | 'missing'; tc?: boolean; noah?: boolean; news?: boolean; caps?: C[]; calls: string[] }
+export interface Mock { forecast?: object; forecastStatus?: number; sat?: 'ok' | 'bad' | 'old'; map?: boolean; relay?: 'ok' | 'down' | 'missing'; tc?: boolean; backup?: boolean; noah?: boolean; news?: boolean; caps?: C[]; calls: string[] }
 export async function mock(page: Page, o: Partial<Mock> = {}): Promise<Mock> {
   const m: Mock = { calls: [], ...o };
+  const pm = archive(TILE);
   // The real relay code runs here against stand-in PAGASA replies.
   const caps = m.caps ?? [{ id: 'cebu', sent: hourNow() - H, expires: hourNow() + 9 * H, poly: box(10.3, 123.9, 0.4) }, { id: 'bicol', sent: hourNow() - 2 * H, expires: hourNow() + 5 * H, poly: box(13.2, 123.7, 0.4), area: 'Albay' }];
   const upstream = async (u: unknown) => { const s = String(u); const c = caps.find((x) => s.endsWith(`/${x.id}.cap`)); const body = s === FEED ? feed(caps) : c ? cap(c) : s.includes('severe-weather') ? (m.tc ? PAGES.tcOn : PAGES.tcNone) : s.includes('advisory') ? PAGES.advNone : s.includes('regional') ? PAGES.region : PAGES.weather; return new Response(body); };
-  await page.route(/\/api\/(alerts|bulletins)/, async (r) => {
+  const other = async (u: unknown, o?: RequestInit) => { const s = String(u); const r = /bytes=(\d+)-(\d+)/.exec((o?.headers as Record<string, string> | undefined)?.range ?? ''); if (r) return m.noah === false ? new Response('', { status: 503 }) : new Response(pm.subarray(+r[1]!, +r[2]! + 1) as never, { status: 206 }); if (s.includes('philstar.com/rss/headlines') && m.news !== false) return new Response(RSS(hourNow())); if (s.includes('api.met.no') && m.backup !== false) return new Response(JSON.stringify(metNo(hourNow()))); if (/rss|feed|gdelt|met\.no/.test(s) && !s.includes('publicalert')) return new Response('', { status: 503 }); return upstream(u); };
+  await page.route(/\/api\/(alerts|bulletins|news|noah|forecast|notify)/, async (r) => {
     if (m.relay === 'down') return r.fulfill({ status: 502, json: { error: 'x' } });
     if (m.relay === 'missing') return r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html>' });
-    const res = await handle(new Request(r.request().url()), { fetch: upstream as never, now: Date.now, store: { get: async () => null, put: async () => {} } }); return r.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
+    const res = await handle(new Request(r.request().url()), { fetch: other as never, now: Date.now, store: { get: async () => null, put: async () => {}, getBytes: async () => null, putBytes: async () => {} } }); return r.fulfill({ status: res.status, contentType: res.headers.get('content-type')!, body: Buffer.from(await res.arrayBuffer()) });
   });
-  const pm = archive(TILE);
   await page.route(/^https:\/\//, async (r) => {
     const u = new URL(r.request().url()); m.calls.push(u.href);
     if (u.host === 'api.open-meteo.com') {
@@ -47,7 +48,6 @@ export async function mock(page: Page, o: Partial<Mock> = {}): Promise<Mock> {
       const [, a, b] = /bytes=(\d+)-(\d+)/.exec(r.request().headers().range ?? '') ?? []; const s = Number(a ?? 0), e = Math.min(Number(b ?? pm.length - 1), pm.length - 1);
       return r.fulfill({ status: 206, headers: { ...cors, 'access-control-expose-headers': '*', 'content-range': `bytes ${s}-${e}/${pm.length}`, 'content-type': 'application/octet-stream' }, body: pm.subarray(s, e + 1) });
     }
-    if (u.host === 'api.gdeltproject.org') { const q = u.searchParams.get('query')!; return m.news === false ? r.fulfill({ headers: cors, body: 'Please limit requests to one every 5 seconds' }) : r.fulfill({ headers: cors, body: NEWS(hourNow(), /^"([^"]+)/.exec(q)?.[1] ?? 'Philippines') }); }
     if (u.host.startsWith('gibs')) {
       if (m.sat === 'bad') return r.fulfill({ status: 404, headers: cors, body: '' });
       if (u.pathname.endsWith('.xml')) { const t = hourNow() - (m.sat === 'old' ? 9 : 1) * H; return r.fulfill({ headers: cors, contentType: 'text/xml', body: `<Domains><Domain>2026-01-01T00:00:00Z/${new Date(t).toISOString()}/PT10M</Domain></Domains>` }); }

@@ -41,17 +41,17 @@ test('chart reads out with the keyboard and has a table', async ({ page }) => {
   await page.getByRole('button', { name: '48 h' }).click(); await page.getByRole('button', { name: 'Show as table' }).click(); await expect(page.getByRole('region', { name: 'Hourly forecast table' }).getByRole('row')).toHaveCount(49);
 });
 test('provider failure with nothing saved shows an error, not numbers', async ({ page }) => {
-  await mock(page, { forecastStatus: 500 }); await seed(page, {}); await page.goto('/');
+  await mock(page, { forecastStatus: 500, backup: false }); await seed(page, {}); await page.goto('/');
   await expect(page.getByRole('alert')).toContainText('Couldn’t load the forecast'); await expect(page.getByText('°')).toHaveCount(0);
 });
 test('failure keeps the saved forecast and says so', async ({ page }) => {
   const m = await mock(page); await seed(page, {}); await page.goto('/'); await expect(page.getByRole('heading', { level: 1 })).toContainText('Rain');
-  m.forecastStatus = 400; await page.getByRole('button', { name: 'Refresh forecast' }).click();
+  m.forecastStatus = 400; m.backup = false; await page.getByRole('button', { name: 'Refresh forecast' }).click();
   await expect(page.getByRole('alert')).toContainText('Couldn’t update'); await expect(page.getByRole('heading', { level: 1 })).toContainText('Rain');
 });
 test('old saved data is marked, and expired data is withheld', async ({ page }) => {
   const m = await mock(page, { forecast: { days: 2, rain: undefined, chance: undefined } }); await seed(page, {}); await page.clock.install(); await page.goto('/'); await expect(page.getByRole('heading', { level: 1 })).toContainText('Mostly dry');
-  m.forecastStatus = 400; await page.clock.setSystemTime(Date.now() + 5 * 3_600_000); await page.reload();
+  m.forecastStatus = 400; m.backup = false; await page.clock.setSystemTime(Date.now() + 5 * 3_600_000); await page.reload();
   await expect(page.getByText(/saved 5 h ago/)).toBeVisible(); await expect(page.getByText(/This is old/)).toBeVisible();
   await page.clock.setSystemTime(Date.now() + 60 * 3_600_000); await page.reload();
   await expect(page.getByText('This saved forecast has run out')).toBeVisible(); await expect(page.locator('.hero')).toHaveCount(0);
@@ -94,18 +94,26 @@ for (const relay of ['down', 'missing'] as const) test(`relay ${relay}: never re
 });
 test('NOAH hazards read from the map archive for the place', async ({ page }) => {
   const m = await mock(page); await seed(page, { 'wx.place': cebu }); await page.goto('/'); const row = page.getByRole('row', { name: /Flood 100-year/ }); await expect(row).toContainText('High'); await expect(row).toContainText(/Medium|High/);
-  await expect(page.getByText('not your address')).toBeVisible(); await page.getByRole('link', { name: 'All hazard levels' }).click(); await expect(page.getByRole('row')).toHaveCount(10); await expect(page.getByText('“None mapped” does not mean safe.')).toBeVisible(); expect(m.calls.filter((c) => c.includes('huggingface')).every((c) => !c.includes('123.'))).toBe(true);
+  await expect(page.getByText('not your address')).toBeVisible(); await page.getByRole('link', { name: 'All hazard levels' }).click(); await expect(page.getByRole('row')).toHaveCount(10); await expect(page.getByText('“None mapped” does not mean safe.')).toBeVisible(); expect(m.calls.some((c) => c.includes('huggingface'))).toBe(false);
+});
+test('without a relay, NOAH is read straight from its host', async ({ page }) => { const m = await mock(page, { relay: 'missing' }); await seed(page, { 'wx.place': cebu }); await page.goto('/#/hazards'); await expect(page.getByRole('row')).toHaveCount(10); expect(m.calls.some((c) => c.includes('huggingface'))).toBe(true); });
+test('a busy main forecast falls back to MET Norway and says so', async ({ page }) => { await mock(page, { forecastStatus: 429 }); await seed(page, { 'wx.place': cebu }); await page.goto('/'); await expect(page.getByText(/Backup forecast by MET Norway/)).toBeVisible(); await expect(page.getByText(/rain chance and visibility are missing/)).toBeVisible(); await expect(page.getByText('Feels like')).toHaveCount(0); await expect(page.getByRole('alert')).toHaveCount(0); });
+test('notifications announce each alert once and share only a rounded place', async ({ page }) => {
+  await page.addInitScript(() => { const w = window as unknown as Record<string, unknown>; w.sent = JSON.parse(sessionStorage.sent ?? '[]'); class N { static permission = 'granted'; static requestPermission = async () => 'granted'; } w.Notification = N; w.CastelApp = { notify: (t: string, b: string) => { (w.sent as string[]).push(`${t}|${b}`); sessionStorage.sent = JSON.stringify(w.sent); }, setFeedQuery: (q: string) => { w.query = q; } }; });
+  await mock(page); await seed(page, { 'wx.place': { ...cebu, lat: 10.31571, lon: 123.88541 } }); await page.goto('/#/alerts'); await expect(page.getByText('TEST flood advisory cebu').first()).toBeVisible(); const get = (k: string) => page.evaluate((x) => (window as unknown as Record<string, unknown>)[x], k); expect(await get('sent')).toEqual([]);
+  await page.getByRole('switch', { name: /Notify me/ }).check(); await expect.poll(() => get('sent')).toEqual(['PAGASA: General Flood Advisory|Cebu City. TEST flood advisory cebu']); expect(await get('query')).toBe('lat=10.32&lon=123.89'); await page.reload(); await expect(page.getByText('TEST flood advisory cebu').first()).toBeVisible(); await page.waitForTimeout(600); expect(await get('sent')).toHaveLength(1);
+  await page.getByRole('switch', { name: /Notify me/ }).uncheck(); expect(await get('query')).toBe('');
 });
 test('NOAH failure offers a retry', async ({ page }) => { const m = await mock(page, { noah: false }); await seed(page, {}); await page.goto('/#/hazards'); await expect(page.getByText('Hazard maps didn’t load')).toBeVisible(); m.noah = true; await page.getByRole('button', { name: 'Try again' }).click(); await expect(page.getByRole('table')).toBeVisible(); });
 test('NOAH layer draws on the map with a legend', async ({ page }) => { await mock(page); await seed(page, { 'wx.place': cebu }); await page.goto('/#/map'); await expect(page.locator('.pin.main')).toBeVisible({ timeout: 20_000 }); await expect(page.getByText('Area under a PAGASA alert')).toBeVisible(); await page.getByRole('button', { name: 'Map layers' }).click(); await page.getByRole('combobox').selectOption('flood_100yr'); await page.waitForTimeout(800); await expect(page.getByText('The hazard map did not load.')).toHaveCount(0); await page.getByRole('button', { name: 'Map layers' }).click(); await expect(page.locator('.legend')).toContainText('100-year'); });
-test('news is found for the typed place, then nationally', async ({ page }) => { await mock(page); await seed(page, { 'wx.place': cebu }); await page.goto('/#/news'); await expect(page.getByText('TEST headline 0 for Cebu')).toBeVisible(); await expect(page.getByText('TEST headline 0 for Philippines')).toBeVisible({ timeout: 12_000 }); await expect(page.getByText('They are not official warnings')).toBeVisible(); });
+test('news is found for the typed place, then nationally', async ({ page }) => { await mock(page); await seed(page, { 'wx.place': cebu }); await page.goto('/#/news'); await expect(page.getByText('Flood hits Cebu City & nearby towns')).toBeVisible(); await expect(page.getByText('Typhoon enters PAR')).toBeVisible(); await expect(page.getByText('Senate')).toHaveCount(0); await expect(page.getByText('They are not official warnings')).toBeVisible(); });
 test('settings persist; low data asks for less', async ({ page }) => {
   const m = await mock(page); await seed(page, {}); await page.goto('/#/more'); await page.getByLabel('Theme').selectOption('amoled'); await page.getByLabel('Temperature').selectOption('F'); await page.getByRole('switch', { name: 'Air quality', exact: true }).uncheck(); await page.getByRole('switch', { name: /Low data/ }).check();
   await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'amoled'); m.calls.length = 0;
   await page.goto('/#/home'); await page.getByRole('button', { name: 'Refresh forecast' }).click(); await expect.poll(() => m.calls.some((c) => c.includes('forecast_days=7'))).toBe(true); expect(m.calls.some((c) => c.includes('air-quality'))).toBe(false);
 });
 test('status page reports each source', async ({ page }) => {
-  await mock(page, { sat: 'bad' }); await seed(page, {}); await page.goto('/#/status'); await page.getByRole('button', { name: 'Check now' }).nth(5).click(); await expect(page.getByText('Not working')).toBeVisible(); await expect(page.getByText('Working', { exact: true }).first()).toBeVisible();
+  await mock(page, { sat: 'bad' }); await seed(page, {}); await page.goto('/#/status'); await page.getByRole('button', { name: 'Check now' }).nth(6).click(); await expect(page.getByText('Not working')).toBeVisible(); await expect(page.getByText('Working', { exact: true }).first()).toBeVisible();
 });
 for (const theme of ['light', 'dark', 'amoled', 'contrast']) test(`accessibility and no sideways scroll: ${theme}`, async ({ page }) => {
   await mock(page); await seed(page, { 'wx.settings': { theme } });

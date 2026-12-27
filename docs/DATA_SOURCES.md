@@ -1,6 +1,6 @@
 # Data source inventory and licensing
 
-Checked 27 December 2026. "Read" means the provider's page or feed was read, sometimes from a stored copy. Nothing here has been called live from the finished app yet; the build environment could not reach these hosts. Open **More > Data sources and status** on a device for the first live check. This is not legal advice.
+Checked 27 December 2026. "Read" means the provider's page or feed was read, sometimes from a stored copy. First live check, 27 December 2026: PAGASA and air quality worked. Direct reads of the NOAH map file and GDELT failed, and Open-Meteo refused a shared internet address, which is why 0.3 uses the relay and a backup forecast. This is not legal advice.
 
 ## In use
 | Source | Used for | Access | Commercial use | Limits | Credit | Update and coverage |
@@ -16,8 +16,9 @@ Checked 27 December 2026. "Read" means the provider's page or feed was read, som
 |---|---|---|---|---|
 | PAGASA CAP feed `http://publicalert.pagasa.dost.gov.ph/feeds/` and its `.cap` files | Alerts matched to a place by map polygon | Relay, shared copy for 5 min | Public feed, no terms stated. Philippine law (RA 8293, Sec. 176): no copyright in government works, but **prior approval is needed to exploit them for profit** | On 26 Dec 2026 every entry was "GFA", which appears to mean general flood advisory. Do not assume other warnings arrive here |
 | PAGASA web pages: cyclone bulletin, weather advisory, regional forecast, daily weather | Cyclone status, rainfall and thunderstorm notices, synopsis | Relay, shared copy for 5 min. Text is shown as written | Same | Read as text. If PAGASA changes its layout the app says it could not read it. The format of an issued cyclone bulletin or rainfall warning was **not seen live**, since none was active |
-| [Project NOAH hazard maps](https://huggingface.co/datasets/bettergovph/project-noah-hazard-maps) | Flood 5, 25, 100-year; landslide; debris flow; storm surge 1 to 4 | App reads small pieces of a 4.8 GB map file hosted by BetterGov.ph | ODbL. Commercial use allowed with credit; changed databases must stay ODbL | Static scenarios, not live. No 100-year flood map for Tawi-Tawi. Depends on Hugging Face hosting; copy to Cloudflare R2 before heavy use |
-| [GDELT](https://www.gdeltproject.org/) | News headlines, by town and nationally | App, directly | Reported as free for any use with credit and a link; check GDELT's own terms | About one request every 5 seconds. Automatic matching, so some stories will be off-topic |
+| [Project NOAH hazard maps](https://huggingface.co/datasets/bettergovph/project-noah-hazard-maps) | Flood 5, 25, 100-year; landslide; debris flow; storm surge 1 to 4 | App reads small pieces of a 4.8 GB map file hosted by BetterGov.ph on Hugging Face, passed through the relay and cached | ODbL. Commercial use allowed with credit; changed databases must stay ODbL | Static scenarios, not live. No 100-year flood map for Tawi-Tawi. Depends on Hugging Face hosting; copy to Cloudflare R2 before heavy use |
+| News: RSS from Philstar, Inquirer, Rappler, GMA, MindaNews, PIA, plus [GDELT](https://www.gdeltproject.org/) | Headlines with links to the publisher | Relay, shared copy for 15 min. The phone picks out local stories | Headline and link only. Check each publisher's terms before earning money from the app | A source that fails is skipped. Keyword matching, so some stories will be off-topic |
+| [MET Norway](https://api.met.no/) Locationforecast 2.0 | Backup when Open-Meteo is busy or down | Relay, 3-hour cache as MET Norway asks | CC BY 4.0, commercial use allowed with credit | No rain chance, visibility or "feels like" for the Philippines |
 
 Project NOAH's live sensor data is not included: no public feed for it was found.
 

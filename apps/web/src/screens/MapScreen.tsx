@@ -5,12 +5,15 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 type GLMap = maplibregl.Map;
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
+import { SharedPromiseCache } from 'pmtiles';
+import { noahTiles } from '../lib/ph';
 import { HIMAWARI_IR, NOAH_LAYERS, fetchLatestSatelliteTime, fmt, inCoverage, satelliteTiles, type Coordinates, type NoahLayer } from '@wx/core';
 import { LOCATE_TEXT, clients, locate, namePoint, useApp, type LocateError, type Place } from '../lib/app';
 import { URLS } from '../config';
 import { useAlerts } from '../lib/ph';
 maplibregl.setWorkerUrl(workerUrl);
-maplibregl.addProtocol('pmtiles', new Protocol().tile);
+const pm = new Protocol(); pm.add(noahTiles);
+maplibregl.addProtocol('pmtiles', pm.tile);
 const RAMP = { flood: ['#9CC9F0', '#3F86D2', '#123F8C'], landslide: ['#F3D98B', '#E0912F', '#8A3B0C'], surge: ['#A9E3D2', '#2FA58B', '#0B5A4A'] };
 
 /** Philippine Area of Responsibility, standard corner points. Check against PAGASA before relying on it. */
@@ -48,7 +51,7 @@ export default function MapScreen() {
     m.on('load', () => { loaded = true; setReady((n) => n + 1); });
     m.on('error', (e) => {
       if (!loaded) setFail(navigator.onLine ? 'The background map could not be loaded. Try again in a moment.' : 'The map needs an internet connection.');
-      else if ((e as unknown as { sourceId?: string }).sourceId === 'noah') setNoahBad(true);
+      else if ((e as unknown as { sourceId?: string }).sourceId === 'noah') { noahTiles.cache = new SharedPromiseCache(); setNoahBad(true); }
       else if ((e as unknown as { sourceId?: string }).sourceId === 'sat') setSat((s) => (s.state === 'on' ? { ...s, msg: 'Some image tiles did not load, so there may be gaps.' } : s));
     });
     m.on('click', async (e) => {
@@ -86,7 +89,7 @@ export default function MapScreen() {
   useEffect(() => {
     const m = map.current; if (!m || !ready || !noah) return;
     const l = NOAH_LAYERS[noah], c = RAMP[l.group]; setNoahBad(false);
-    m.addSource('noah', { type: 'vector', url: `pmtiles://${URLS.noah}`, attribution: 'Hazards: Project NOAH (ODbL)' });
+    m.addSource('noah', { type: 'vector', url: 'pmtiles://noah', attribution: 'Hazards: Project NOAH (ODbL)' });
     m.addLayer({ id: 'noah', type: 'fill', source: 'noah', 'source-layer': noah, paint: { 'fill-color': ['match', ['to-number', ['get', l.attr]], 1, c[0]!, 2, c[1]!, 3, c[2]!, 'transparent'], 'fill-opacity': 0.65 } }, m.getLayer('par') ? 'par' : undefined);
     return () => { if (map.current === m && m.getLayer('noah')) { m.removeLayer('noah'); m.removeSource('noah'); } };
   }, [ready, noah]);

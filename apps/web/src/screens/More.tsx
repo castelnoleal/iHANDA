@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
-import { fetchAirQuality, fetchLatestSatelliteTime, fetchNews, fmt } from '@wx/core';
-import { PANELS, clients, useApp, useHealth, type PanelId, type Settings } from '../lib/app';
+import { fetchAirQuality, fetchLatestSatelliteTime, fmt } from '@wx/core';
+import { PANELS, checkBackup, clients, useApp, useHealth, type PanelId, type Settings } from '../lib/app';
 import { APP, URLS } from '../config';
 import { cacheClear } from '../lib/store';
-import { checkHazards, loadAlerts } from '../lib/ph';
+import { checkHazards, loadAlerts, loadNews } from '../lib/ph';
 
 function Pick<K extends keyof Settings>({ k, label, opts }: { k: K; label: string; opts: [Settings[K], string][] }) {
   const { settings, set } = useApp();
@@ -45,8 +45,9 @@ function Status() {
   const src = [
     { id: 'pagasa', name: 'DOST-PAGASA, through this app’s relay', what: 'PAGASA alerts', kind: 'Official warnings', lic: 'Government work. Using it for profit needs PAGASA’s approval', run: () => loadAlerts().then(() => {}) },
     { id: 'noah', name: 'Project NOAH, hosted by BetterGov.ph', what: 'Hazard maps', kind: 'Scenario maps, not live', lic: 'Open Database License', run: () => checkHazards(place).then(() => {}) },
-    { id: 'news', name: 'GDELT Project', what: 'News', kind: 'Headlines from news sites', lic: 'Free with credit', run: () => fetchNews(clients.news, URLS.news, null).then(() => {}) },
+    { id: 'news', name: 'Philippine news feeds and the GDELT Project', what: 'News', kind: 'Headlines only', lic: 'Links go to each publisher', run: () => loadNews().then(() => {}) },
     { id: 'forecast', name: 'Open-Meteo', what: 'Forecast', kind: 'Computer model', lic: 'Free service is for non-commercial use', run: refresh },
+    { id: 'backup', name: 'MET Norway, through this app’s relay', what: 'Backup forecast', kind: 'Computer model', lic: 'CC BY 4.0', run: () => checkBackup(place).then(() => {}) },
     { id: 'air', name: 'Copernicus CAMS via Open-Meteo', what: 'Air quality', kind: 'Computer model', lic: 'Free service is for non-commercial use', run: () => fetchAirQuality(clients.air, URLS.air, place).then(() => {}) },
     { id: 'satellite', name: 'Himawari via NASA GIBS', what: 'Satellite clouds', kind: 'Satellite image', lic: 'Open data with credit', run: () => fetchLatestSatelliteTime(clients.satellite, URLS.gibs).then(() => {}) },
   ];
@@ -61,7 +62,7 @@ function Status() {
 }
 const About = () => (
   <div className="page"><Head t="About" />
-    <section><h2>{APP.name} 0.2</h2><p>{APP.fullName}</p><p>This app adds to official warnings and emergency services. It does not replace them. When PAGASA or your local government says something different, follow them.</p><p>Forecasts are estimates and can be wrong about timing, amount and place.</p></section>
-    <section><h2>Privacy</h2><p>There is no account, tracking or advertising. Your exact pin and settings stay on this device. The forecast request sends coordinates rounded to about 1 km to Open-Meteo. Hazard checks ask for map squares about 2 km wide. News searches send your town’s name to GDELT. PAGASA alerts are matched to your place on this device. Map and satellite pictures come from OpenFreeMap and NASA, which see your internet address and the area you view, as any website does.</p></section>
-    <section><h2>Credits</h2><ul className="plain"><li>Alerts and bulletins: DOST-PAGASA. This app is not affiliated with PAGASA</li><li>Hazard maps: Project NOAH, UP Resilience Institute, Open Database License. Tiles by BetterGov.ph</li><li>News index: <a href="https://www.gdeltproject.org/" target="_blank" rel="noreferrer">GDELT Project</a></li><li>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>, CC BY 4.0</li><li>Air quality: Copernicus Atmosphere Monitoring Service</li><li>Himawari imagery: Japan Meteorological Agency, through NASA EOSDIS GIBS</li><li>Map: OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors</li><li>Place names: <a href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</a>, CC BY 4.0, trimmed to the Philippines</li><li>Typeface: Barlow, SIL Open Font License</li></ul></section></div>
+    <section><h2>{APP.name} 0.3</h2><p>{APP.fullName}</p><p>This app adds to official warnings and emergency services. It does not replace them. When PAGASA or your local government says something different, follow them.</p><p>Forecasts are estimates and can be wrong about timing, amount and place.</p></section>
+    <section><h2>Privacy</h2><p>There is no account, tracking or advertising. Your exact pin and settings stay on this device. The forecast request sends coordinates rounded to about 1 km to Open-Meteo. If it is busy, the same rounded spot goes to this app’s own server, which asks MET Norway. Hazard checks ask our server for map squares about 2 km wide. PAGASA alerts and news are matched to your place on this device. If you turn on background notifications, the rounded spot is sent to our server with each check. We don’t store it with anything that identifies you. Map and satellite pictures come from OpenFreeMap and NASA, which see your internet address and the area you view, as any website does.</p></section>
+    <section><h2>Credits</h2><ul className="plain"><li>Alerts and bulletins: DOST-PAGASA. This app is not affiliated with PAGASA</li><li>Hazard maps: Project NOAH, UP Resilience Institute, Open Database License. Tiles by BetterGov.ph</li><li>News: each publisher named beside its headline, and the <a href="https://www.gdeltproject.org/" target="_blank" rel="noreferrer">GDELT Project</a></li><li>Backup forecast: <a href="https://api.met.no/" target="_blank" rel="noreferrer">MET Norway</a>, CC BY 4.0</li><li>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>, CC BY 4.0</li><li>Air quality: Copernicus Atmosphere Monitoring Service</li><li>Himawari imagery: Japan Meteorological Agency, through NASA EOSDIS GIBS</li><li>Map: OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors</li><li>Place names: <a href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</a>, CC BY 4.0, trimmed to the Philippines</li><li>Typeface: Barlow, SIL Open Font License</li></ul></section></div>
 );

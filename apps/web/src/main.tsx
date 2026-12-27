@@ -14,6 +14,7 @@ import { Alerts } from './screens/Alerts';
 import { More } from './screens/More';
 import { Places } from './screens/Places';
 import { HazardsScreen, NewsScreen } from './screens/Extra';
+import { useNotifier } from './lib/notify';
 import { PlaceSearch } from './ui/PlaceSearch';
 const MapScreen = lazy(() => import('./screens/MapScreen'));
 
@@ -24,6 +25,7 @@ function Shell() {
   // The address hash drives navigation, so the browser and Android Back buttons work.
   const [route, setRoute] = useState(read);
   const { online, firstRun, dismissIntro } = useApp();
+  useNotifier();
   useEffect(() => { const f = () => { setRoute(read()); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   const tab = TABS.find((t) => t[0] === route)?.[0] ?? (['places', 'hazards', 'news'].includes(route) ? 'home' : 'more');
   useEffect(() => { document.title = `${route === 'places' ? 'Places' : route === 'hazards' ? 'Hazard levels' : route === 'news' ? 'News' : TABS.find((t) => t[0] === tab)![1]}, ${APP.name}`; }, [route, tab]);

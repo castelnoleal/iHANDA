@@ -36,7 +36,7 @@ export function Home() {
       {f && fresh === 'expired' && <div className="note bad"><b>This saved forecast has run out</b><p>It was saved {fmt.ago(f.meta.retrievedAt, now)} and no longer covers today. Connect to update it.</p></div>}
       {f && fresh !== 'expired' && <Body f={f} show={show} />}
       <div className="cols">{show('hazards') && <HazardPanel />}{show('news') && !s.lowData && <NewsPanel />}</div>
-      {f && <p className="source">{f.meta.attribution}. Computer model forecast, not a station reading. Received {fmt.ago(f.meta.retrievedAt, now)}. See <a href="#/alerts">PAGASA alerts</a>.</p>}
+      {f && <p className="source">{f.meta.attribution}. Computer model forecast, not a station reading. {f.meta.source === 'MET Norway' && 'The main forecast service is busy, so rain chance and visibility are missing. '}Received {fmt.ago(f.meta.retrievedAt, now)}. See <a href="#/alerts">PAGASA alerts</a>.</p>}
     </div>
   );
 }
@@ -71,7 +71,7 @@ function Body({ f, show }: { f: Forecast; show: (id: string) => boolean }) {
       <section className="hero" aria-label="Outlook">
         <h1>{head}</h1>
         {sub && <p>{sub}</p>}
-        <div className="now"><WeatherIcon sky={sky.sky} day={c.isDay} size={52} /><strong>{fmt.temp(c.temperature, s.temp)}</strong><span><b>{sky.text}</b><span>Feels like {fmt.temp(c.apparent, s.temp)}</span></span></div>
+        <div className="now"><WeatherIcon sky={sky.sky} day={c.isDay} size={52} /><strong>{fmt.temp(c.temperature, s.temp)}</strong><span><b>{sky.text}</b>{c.apparent !== null && <span>Feels like {fmt.temp(c.apparent, s.temp)}</span>}</span></div>
         <p className={`stamp ${fresh}`}>{live ? `Model estimate for ${fmt.clock(f.current.time)}` : `Forecast for ${fmt.hour(h0.time)}, saved ${fmt.ago(f.meta.retrievedAt, now)}`}{fresh === 'stale' ? '. This is old and may have changed.' : ''}</p>
       </section>
       <section aria-labelledby="hrs">

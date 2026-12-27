@@ -1,28 +1,31 @@
-import { ProviderError, type ResilientClient } from './resilience';
-export interface NewsItem { title: string; url: string; domain: string; seen: number; local: boolean }
-const TERMS = '(flood OR baha OR typhoon OR bagyo OR landslide OR storm OR rain OR PAGASA OR evacuation OR earthquake OR NDRRMC)';
-const clean = (s: string) => s.replace(/["()]/g, ' ').replace(/^(near|city of) /i, '').replace(/ city$/i, '').trim();
+import { ProviderError } from './resilience';
+import { fold } from './places';
+/** `about` is a short extract used only to match places. It is never shown. */
+export interface NewsItem { title: string; url: string; domain: string; seen: number; about: string }
+export interface NewsFeed { fetchedAt: number; items: NewsItem[]; working: string[]; failed: string[] }
 
-/** Local query names both town and province, since many Philippine towns share a name. */
-export function newsQuery(place: { name: string; area: string } | null): string {
-  if (!place) return `${TERMS} sourcecountry:philippines`;
-  const n = clean(place.name), a = clean(place.area);
-  const where = a === 'Metro Manila' ? (n === 'Manila' ? '"Metro Manila"' : `"${n}" Manila`) : n.toLowerCase() === a.toLowerCase() || n.length < 3 || /^-?\d/.test(n) ? `"${a}"` : `"${n}" "${a}"`;
-  return `${where} ${TERMS} sourcecountry:philippines`;
+const TOPIC = /\b(floods?|flooding|flooded|flash ?floods?|baha|binaha|typhoons?|bagyo|storms?|landslides?|rains?|rainfall|rainy|ulan|habagat|amihan|monsoon|shear line|low[- ]pressure|lpa|pagasa|weather|panahon|signal no|storm surge|heat index|el ni[nñ]o|la ni[nñ]a|drought|earthquakes?|quakes?|lindol|aftershocks?|tsunami|volcano|volcanic|phivolcs|evacuat\w*|evacuees|ndrrmc|state of calamity|calamity|disasters?)\b/i;
+const NOT = /\b(political storm|by storm|brainstorm\w*|perfect storm|golden state|landslide (win|victory)|flood control (scam|mess|scandal|corruption|probe))\b/i;
+export const isHazardNews = (title: string, about = '') => (TOPIC.test(title) || TOPIC.test(about.slice(0, 160))) && !NOT.test(title);
+
+const bare = (s: string) => fold(s).replace(/^(near|city of) /, '').replace(/ city$/, '');
+const has = (hay: string, w: string) => w.length > 2 && ` ${hay} `.includes(` ${w} `);
+/** Many towns share a name, so a town counts only with its province, unless it is a city or is the province's own name. */
+export function mentions(n: NewsItem, place: { name: string; area: string }): boolean {
+  const hay = fold(`${n.title} ${n.about}`), town = bare(place.name), area = bare(place.area);
+  if (area === 'metro manila') return has(hay, 'metro manila') || has(hay, 'ncr') || (town !== 'manila' ? has(hay, `${town} city`) || (has(hay, town) && has(hay, 'manila')) : has(hay, 'manila') && !/manila (times|bulletin|standard)/.test(hay));
+  return has(hay, area) || (/city/i.test(place.name) && has(hay, `${town} city`));
 }
-export function parseNews(text: string, local: boolean): NewsItem[] {
-  let j: { articles?: Record<string, unknown>[] };
-  // GDELT reports rate limits and bad queries as plain text with a success code.
-  try { j = JSON.parse(text); } catch { throw new ProviderError(/limit/i.test(text) ? 'rate-limited' : 'bad-data', /limit/i.test(text) ? 'The news index asked us to slow down.' : 'The news index could not answer.'); }
+export function splitNews(f: NewsFeed, place: { name: string; area: string }) {
+  const local = f.items.filter((n) => mentions(n, place));
+  return { local, national: f.items.filter((n) => !local.includes(n)) };
+}
+export function tidyNews(items: NewsItem[], now: number): NewsItem[] {
   const seen = new Set<string>();
-  return (j.articles ?? []).flatMap((a) => {
-    const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.exec(String(a.seendate ?? '')); const url = String(a.url ?? ''), title = String(a.title ?? '').replace(/\s+/g, ' ').trim();
-    const k = title.toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (!m || !/^https?:\/\//.test(url) || !title || seen.has(k)) return [];
-    seen.add(k);
-    return [{ title, url, domain: String(a.domain ?? new URL(url).hostname), seen: Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!), local }];
-  }).sort((x, y) => y.seen - x.seen);
+  return items.filter((n) => now - n.seen < 7 * 86_400_000 && n.seen < now + 3_600_000).sort((a, b) => b.seen - a.seen).filter((n) => { const k = fold(n.title); if (!k || seen.has(k)) return false; seen.add(k); return true; });
 }
-export const fetchNews = (c: ResilientClient, base: string, place: { name: string; area: string } | null) =>
-  c.request(`${base}?query=${encodeURIComponent(newsQuery(place))}&mode=artlist&format=json&maxrecords=30&timespan=${place ? '1week' : '2d'}&sort=datedesc`, async (r) => parseNews(await r.text(), !!place));
-export function mergeNews(a: NewsItem[], b: NewsItem[]) { const u = new Set(a.map((x) => x.url)); return [...a, ...b.filter((x) => !u.has(x.url))]; }
+export function checkNews(j: unknown): NewsFeed {
+  const f = j as NewsFeed;
+  if (!f || typeof f.fetchedAt !== 'number' || !Array.isArray(f.items)) throw new ProviderError('bad-data', 'The news relay gave an unexpected reply.');
+  return f;
+}

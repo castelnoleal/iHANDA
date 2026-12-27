@@ -23,7 +23,7 @@ export default defineConfig({
         ],
       },
       // Only the app itself is precached. Weather lives in IndexedDB with its timestamps, never in an opaque HTTP cache.
-      workbox: { globPatterns: ['**/*.{js,mjs,css,html,woff2,json,png,svg}'], maximumFileSizeToCacheInBytes: 3_000_000, cleanupOutdatedCaches: true, globIgnores: ['config.json'], navigateFallbackDenylist: [/\/api\//] },
+      workbox: { globPatterns: ['**/*.{js,mjs,css,html,woff2,json,png,svg}'], maximumFileSizeToCacheInBytes: 3_000_000, cleanupOutdatedCaches: true, globIgnores: ['config.json'], importScripts: ['sw-notify.js'], navigateFallbackDenylist: [/\/api\//] },
     }),
   ],
 });

@@ -5,7 +5,6 @@ export const URLS = {
   forecast: e.VITE_FORECAST_URL || 'https://api.open-meteo.com/v1/forecast',
   air: e.VITE_AIR_QUALITY_URL || 'https://air-quality-api.open-meteo.com/v1/air-quality',
   gibs: e.VITE_GIBS_URL || 'https://gibs.earthdata.nasa.gov/wmts',
-  news: 'https://api.gdeltproject.org/api/v2/doc/doc',
   noah: 'https://huggingface.co/datasets/bettergovph/project-noah-hazard-maps/resolve/main/PMTiles/noah_hazard_maps.pmtiles',
   mapLight: e.VITE_MAP_STYLE_LIGHT || 'https://tiles.openfreemap.org/styles/positron',
   mapDark: e.VITE_MAP_STYLE_DARK || 'https://tiles.openfreemap.org/styles/dark',

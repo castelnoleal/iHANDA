@@ -1,25 +1,27 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ResilientClient, distanceKm, fetchAirQuality, freshness, inCoverage, nearestPlace, openMeteo, type AirQuality, type Coordinates, type DistUnit, type Forecast, type Freshness, type PlaceRow, type ProviderHealth, type TempUnit, type WindUnit } from '@wx/core';
-import { URLS } from '../config';
+import { ResilientClient, distanceKm, fetchAirQuality, freshness, metNorway, inCoverage, nearestPlace, openMeteo, type AirQuality, type Coordinates, type DistUnit, type Forecast, type Freshness, type PlaceRow, type ProviderHealth, type TempUnit, type WindUnit } from '@wx/core';
+import { URLS, relay } from '../config';
 import { cacheDelete, cacheGet, cacheSet, loadLocal, saveLocal } from './store';
 
 export interface Place extends Coordinates { id: string; name: string; area: string; label?: 'home' | 'work'; gps?: boolean; accuracy?: number }
 export const PANELS = { hazards: 'Project NOAH hazards', news: 'Local news', heat: 'Heat index', details: 'Current details', days: 'Daily forecast', sun: 'Sun and moon', air: 'Air quality' } as const;
 export type PanelId = keyof typeof PANELS;
-export interface Settings { theme: 'system' | 'light' | 'dark' | 'amoled' | 'contrast'; text: 'normal' | 'large' | 'larger'; temp: TempUnit; wind: WindUnit; dist: DistUnit; reduceMotion: boolean; lowData: boolean; hidden: PanelId[] }
-const DEFAULTS: Settings = { theme: 'system', text: 'normal', temp: 'C', wind: 'kmh', dist: 'km', reduceMotion: false, lowData: false, hidden: [] };
+export interface Settings { theme: 'system' | 'light' | 'dark' | 'amoled' | 'contrast'; text: 'normal' | 'large' | 'larger'; temp: TempUnit; wind: WindUnit; dist: DistUnit; reduceMotion: boolean; lowData: boolean; hidden: PanelId[]; notify: boolean }
+const DEFAULTS: Settings = { theme: 'system', text: 'normal', temp: 'C', wind: 'kmh', dist: 'km', reduceMotion: false, lowData: false, hidden: [], notify: false };
 const MANILA: Place = { id: 'default', name: 'Manila', area: 'Metro Manila', lat: 14.6042, lon: 120.9822 };
 
 const healthListeners = new Set<() => void>();
 const health: Record<string, ProviderHealth> = {};
 const mk = (id: string) => { const c = new ResilientClient(id, { onChange: (h) => { health[id] = h; healthListeners.forEach((f) => f()); } }); health[id] = c.health; return c; };
-export const clients = { forecast: mk('forecast'), air: mk('air'), satellite: mk('satellite'), pagasa: mk('pagasa'), noah: mk('noah'), news: mk('news') };
+export const clients = { forecast: mk('forecast'), air: mk('air'), backup: mk('backup'), satellite: mk('satellite'), pagasa: mk('pagasa'), noah: mk('noah'), news: mk('news') };
 export function useHealth() {
   const [, tick] = useState(0);
   useEffect(() => { const f = () => tick((n) => n + 1); healthListeners.add(f); return () => { healthListeners.delete(f); }; }, []);
   return health;
 }
 const provider = openMeteo(clients.forecast, URLS.forecast);
+const backup = metNorway(clients.backup, relay);
+export const checkBackup = (at: Coordinates) => backup.fetchForecast(at, { days: 9 });
 
 let placesP: Promise<PlaceRow[]> | null = null;
 export const loadPlaces = (): Promise<PlaceRow[]> => (placesP ??= fetch('./data/places-ph.json').then((r) => { if (!r.ok) throw new Error('places'); return r.json(); }).catch((e) => { placesP = null; throw e; }));
@@ -94,7 +96,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       fetchAirQuality(clients.air, URLS.air, at).then((air) => { if (!ac.signal.aborted) { setData((d) => (d.key === k ? { ...d, air } : d)); void cacheSet(`air:${k}`, air); } }, () => {});
     }
     try {
-      const forecast = await provider.fetchForecast(at, { days: settings.lowData ? 7 : 14, signal: ac.signal });
+      const forecast = await provider.fetchForecast(at, { days: settings.lowData ? 7 : 14, signal: ac.signal }).catch(async (e) => {
+        if (ac.signal.aborted || !navigator.onLine) throw e;
+        return backup.fetchForecast(at, { days: 9, signal: ac.signal }).catch(() => { throw e; }); // both failed: report the main one
+      });
       if (ac.signal.aborted) return;
       setData((d) => ({ key: k, forecast, air: d.key === k ? d.air : null })); setNow(Date.now()); setLoad('idle');
       void cacheSet(`fc:${k}`, forecast);

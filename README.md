@@ -17,6 +17,8 @@ No keys, database or paid storage are used. The relay reads PAGASA at most about
 - **From the web address (simplest):** give instApped the Cloudflare address. Alerts work with no setup.
 - **From a ZIP:** open `config.json` in the build, set `"relay": "https://your-address"`, then zip the contents of `apps/web/dist`. Without this, everything works except PAGASA alerts.
 
+**Notifications in instApped:** turn on page notifications and update alerts, set the update feed address to `https://ihanda.nolealtohka.workers.dev/api/notify`, and check every 1 hour.
+
 Turn on location in instApped if you want the GPS button. The app works without it.
 
 ## Develop

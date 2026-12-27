@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PMTiles } from 'pmtiles';
-import { ProviderError, activeAlerts, assessHazards, checkBulletins, checkFeed, covers, fetchNews, mergeNews, nearestPlace, officeFor, type AlertFeed, type Bulletins, type HazardReport, type NewsItem } from '@wx/core';
-import { clients, loadPlaces, useApp, type Place } from './app';
+import { FetchSource, PMTiles, SharedPromiseCache, type Source } from 'pmtiles';
+import { ProviderError, activeAlerts, assessHazards, checkBulletins, checkFeed, checkNews, covers, splitNews, nearestPlace, officeFor, type AlertFeed, type Bulletins, type HazardReport, type NewsFeed } from '@wx/core';
+import { clients, loadPlaces, useApp } from './app';
 import { cacheGet, cacheSet } from './store';
 import { URLS, relay } from '../config';
 
@@ -52,13 +52,30 @@ export function useBulletins() {
   return useRemote<Bulletins>(office && `pagasa:${office}`, every - 5_000, async () => clients.pagasa.request(`${await relay()}/api/bulletins?office=${office}`, async (r) => checkBulletins(await r.json())), (d) => d.fetchedAt, every);
 }
 
-let noah: PMTiles | null = null;
+/** Reads the hazard map file in pieces through the relay, or straight from its host when there is no relay. */
+class NoahSource implements Source {
+  private direct = new FetchSource(URLS.noah); private useDirect = false;
+  getKey() { return 'noah'; }
+  async getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string) {
+    if (!this.useDirect) {
+      const r = await fetch(`${await relay()}/api/noah/${offset}-${length}`, { signal });
+      if (r.ok && r.headers.get('content-type')?.includes('octet-stream')) return { data: await r.arrayBuffer() };
+      if (r.status >= 500) throw new Error(`Relay answered ${r.status}`);
+      this.useDirect = true; // nothing here serves the relay
+    }
+    return this.direct.getBytes(offset, length, signal, etag);
+  }
+}
+/** One shared reader, used by both the hazard check and the map. */
+export const noahTiles = new PMTiles(new NoahSource());
 export async function checkHazards(p: { lat: number; lon: number }): Promise<HazardReport> {
   try {
-    noah ??= new PMTiles(URLS.noah);
-    const r = await assessHazards(async (z, x, y) => (await noah!.getZxy(z, x, y, AbortSignal.timeout(25_000)))?.data, p);
+    const r = await assessHazards(async (z, x, y) => (await noahTiles.getZxy(z, x, y, AbortSignal.timeout(30_000)))?.data, p);
     clients.noah.report(null); return r;
-  } catch { noah = null; const m = navigator.onLine ? 'The Project NOAH map file could not be read.' : 'You’re offline.'; clients.noah.report(m); throw new ProviderError('server', m); }
+  } catch (e) {
+    noahTiles.cache = new SharedPromiseCache(); // it remembers a failed first read, so start clean for the next try
+    const m = navigator.onLine ? `The Project NOAH map file could not be read. ${e instanceof Error ? e.message : ''}`.trim() : 'You’re offline.'; clients.noah.report(m); throw new ProviderError('server', m);
+  }
 }
 type Saved<T> = { t: number; v: T };
 /** Hazard maps are static, so a result is kept for 30 days. */
@@ -67,17 +84,10 @@ export function useHazards() {
   const r = useRemote<Saved<HazardReport>>(`noah:${place.lat.toFixed(4)},${place.lon.toFixed(4)}`, 30 * 24 * 60 * MIN, async () => ({ t: Date.now(), v: await checkHazards(place) }), (d) => d.t);
   return { ...r, data: r.data?.v ?? null };
 }
-/** The news index allows about one request every five seconds, so local and national are asked in turn. */
-let lastAsk = 0;
-async function ask(p: Pick<Place, 'name' | 'area'> | null) {
-  const wait = Math.max(0, lastAsk + 5_500 - Date.now()); lastAsk = Date.now() + wait;
-  if (wait) await new Promise((r) => setTimeout(r, wait));
-  return fetchNews(clients.news, URLS.news, p);
-}
+export const loadNews = async () => clients.news.request(`${await relay()}/api/news`, async (r) => checkNews(await r.json()));
+/** The same headlines go to everyone; the phone picks out the local ones, so no place is sent. */
 export function useNews() {
   const { place, settings } = useApp();
-  const age = (settings.lowData ? 60 : 20) * MIN;
-  const local = useRemote<Saved<NewsItem[]>>(`news:${place.name}|${place.area}`, age, async () => ({ t: Date.now(), v: await ask(place) }), (d) => d.t);
-  const nat = useRemote<Saved<NewsItem[]>>(local.loading ? null : 'news:ph', age, async () => ({ t: Date.now(), v: await ask(null) }), (d) => d.t);
-  return { local: local.data?.v ?? null, all: mergeNews(local.data?.v ?? [], nat.data?.v ?? []), checked: local.data?.t ?? nat.data?.t ?? null, loading: local.loading, more: nat.loading, error: local.error ?? nat.error, reload: () => { local.reload(); } };
+  const r = useRemote<NewsFeed>('news', (settings.lowData ? 60 : 20) * MIN, loadNews, (d) => d.fetchedAt);
+  return { ...r, ...(r.data ? splitNews(r.data, place) : { local: [], national: [] }) };
 }
