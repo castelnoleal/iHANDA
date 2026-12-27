@@ -1,6 +1,6 @@
 # Data source inventory and licensing
 
-Checked 27 December 2026. "Read" means the provider's page or feed was read. Nothing here has been called live from the finished app yet; the build environment could not reach these hosts. Open **More > Data sources and status** on a device for the first live check. This is not legal advice.
+Checked 27 December 2026. "Read" means the provider's page or feed was read, sometimes from a stored copy. Nothing here has been called live from the finished app yet; the build environment could not reach these hosts. Open **More > Data sources and status** on a device for the first live check. This is not legal advice.
 
 ## In use
 | Source | Used for | Access | Commercial use | Limits | Credit | Update and coverage |
@@ -11,14 +11,22 @@ Checked 27 December 2026. "Read" means the provider's page or feed was read. Not
 | [OpenFreeMap](https://openfreemap.org) | Base map | No key. Read | Yes | No request limit stated; no bulk collection; as-is, no guarantee | OpenMapTiles, OpenStreetMap | Global |
 | GeoNames via `cities.json` | Place names, bundled offline | Bundled | Yes, CC BY 4.0 | None | Required | 4,546 Philippine places. Not a complete barangay list |
 
-## Philippine official sources (not connected)
-| Source | Finding | Needed next |
-|---|---|---|
-| PAGASA CAP alert feed `http://publicalert.pagasa.dost.gov.ph/feeds/` | **Public and active.** Atom feed; newest entry seen was 13 Dec 2026 (GFA for Caraga), linking to CAP files on `src.panahon.gov.ph`. No licence or terms in the feed. Listed as a plain HTTP address, which a secure web app cannot read directly | Written confirmation of reuse from PAGASA, then a server-side reader. Confirm which warning types it carries |
-| PAGASA PANaHON (stations, radar, lightning) | Public website. No public developer API or terms found | Data agreement with PAGASA. Do not scrape |
-| PAGASA climate data | Request form with signed terms; data limited to the stated purpose; fees may apply | Request, with commercial purpose stated |
-| HazardHunterPH / GeoRiskPH | Public website with a disclaimer and terms. No open developer API found | Partnership request; PHIVOLCS leads the project, MGB handles flood and landslide data |
-| PhilSA Diwata-2 | Open imagery announced as CC BY-SA 4.0. Occasional Earth photos, **not** live weather | Later, for post-disaster views |
+## Philippine sources in use (added in 0.2)
+| Source | Used for | How it is read | Licence and terms | Limits to know |
+|---|---|---|---|---|
+| PAGASA CAP feed `http://publicalert.pagasa.dost.gov.ph/feeds/` and its `.cap` files | Alerts matched to a place by map polygon | Relay, shared copy for 5 min | Public feed, no terms stated. Philippine law (RA 8293, Sec. 176): no copyright in government works, but **prior approval is needed to exploit them for profit** | On 26 Dec 2026 every entry was "GFA", which appears to mean general flood advisory. Do not assume other warnings arrive here |
+| PAGASA web pages: cyclone bulletin, weather advisory, regional forecast, daily weather | Cyclone status, rainfall and thunderstorm notices, synopsis | Relay, shared copy for 5 min. Text is shown as written | Same | Read as text. If PAGASA changes its layout the app says it could not read it. The format of an issued cyclone bulletin or rainfall warning was **not seen live**, since none was active |
+| [Project NOAH hazard maps](https://huggingface.co/datasets/bettergovph/project-noah-hazard-maps) | Flood 5, 25, 100-year; landslide; debris flow; storm surge 1 to 4 | App reads small pieces of a 4.8 GB map file hosted by BetterGov.ph | ODbL. Commercial use allowed with credit; changed databases must stay ODbL | Static scenarios, not live. No 100-year flood map for Tawi-Tawi. Depends on Hugging Face hosting; copy to Cloudflare R2 before heavy use |
+| [GDELT](https://www.gdeltproject.org/) | News headlines, by town and nationally | App, directly | Reported as free for any use with credit and a link; check GDELT's own terms | About one request every 5 seconds. Automatic matching, so some stories will be off-topic |
+
+Project NOAH's live sensor data is not included: no public feed for it was found.
+
+## Philippine sources not connected
+| Source | Finding |
+|---|---|
+| PANaHON radar, lightning, stations | Public website; no public developer access found |
+| HazardHunterPH / GeoRiskPH | Public website; no open developer access found. Linked from the app |
+| PhilSA Diwata-2 | Occasional Earth photos, not live weather |
 
 ## Candidates
 | Source | Finding |

@@ -4,7 +4,7 @@ import { URLS } from '../config';
 import { cacheDelete, cacheGet, cacheSet, loadLocal, saveLocal } from './store';
 
 export interface Place extends Coordinates { id: string; name: string; area: string; label?: 'home' | 'work'; gps?: boolean; accuracy?: number }
-export const PANELS = { heat: 'Heat index', details: 'Current details', days: 'Daily forecast', sun: 'Sun and moon', air: 'Air quality' } as const;
+export const PANELS = { hazards: 'Project NOAH hazards', news: 'Local news', heat: 'Heat index', details: 'Current details', days: 'Daily forecast', sun: 'Sun and moon', air: 'Air quality' } as const;
 export type PanelId = keyof typeof PANELS;
 export interface Settings { theme: 'system' | 'light' | 'dark' | 'amoled' | 'contrast'; text: 'normal' | 'large' | 'larger'; temp: TempUnit; wind: WindUnit; dist: DistUnit; reduceMotion: boolean; lowData: boolean; hidden: PanelId[] }
 const DEFAULTS: Settings = { theme: 'system', text: 'normal', temp: 'C', wind: 'kmh', dist: 'km', reduceMotion: false, lowData: false, hidden: [] };
@@ -13,7 +13,7 @@ const MANILA: Place = { id: 'default', name: 'Manila', area: 'Metro Manila', lat
 const healthListeners = new Set<() => void>();
 const health: Record<string, ProviderHealth> = {};
 const mk = (id: string) => { const c = new ResilientClient(id, { onChange: (h) => { health[id] = h; healthListeners.forEach((f) => f()); } }); health[id] = c.health; return c; };
-export const clients = { forecast: mk('forecast'), air: mk('air'), satellite: mk('satellite') };
+export const clients = { forecast: mk('forecast'), air: mk('air'), satellite: mk('satellite'), pagasa: mk('pagasa'), noah: mk('noah'), news: mk('news') };
 export function useHealth() {
   const [, tick] = useState(0);
   useEffect(() => { const f = () => tick((n) => n + 1); healthListeners.add(f); return () => { healthListeners.delete(f); }; }, []);
@@ -22,7 +22,7 @@ export function useHealth() {
 const provider = openMeteo(clients.forecast, URLS.forecast);
 
 let placesP: Promise<PlaceRow[]> | null = null;
-export const loadPlaces = () => (placesP ??= fetch('./data/places-ph.json').then((r) => { if (!r.ok) throw new Error('places'); return r.json(); }).catch((e) => { placesP = null; throw e; }));
+export const loadPlaces = (): Promise<PlaceRow[]> => (placesP ??= fetch('./data/places-ph.json').then((r) => { if (!r.ok) throw new Error('places'); return r.json(); }).catch((e) => { placesP = null; throw e; }));
 
 export type LocateError = 'denied' | 'unavailable' | 'timeout' | 'outside' | 'unsupported';
 export const LOCATE_TEXT: Record<LocateError, string> = {
@@ -39,11 +39,11 @@ export async function locate(): Promise<Place> {
   if (!inCoverage(c)) throw 'outside' as LocateError;
   return { id: 'gps', gps: true, accuracy: pos.coords.accuracy, ...(await namePoint(c)) };
 }
-/** Coordinates are rounded before they are stored or sent anywhere. */
+/** Exact coordinates stay on the device, for hazard checks. Everything sent out is rounded in weather-core. */
 export async function namePoint(c: Coordinates): Promise<Pick<Place, 'name' | 'area' | 'lat' | 'lon'>> {
-  const lat = Math.round(c.lat * 100) / 100, lon = Math.round(c.lon * 100) / 100;
+  const lat = Math.round(c.lat * 1e5) / 1e5, lon = Math.round(c.lon * 1e5) / 1e5;
   const n = await loadPlaces().then((r) => nearestPlace(r, c), () => null);
-  return { lat, lon, name: n ? (n.km > 5 ? `Near ${n.name}` : n.name) : `${lat}, ${lon}`, area: n?.area ?? 'At sea or unnamed' };
+  return { lat, lon, name: n ? (n.km > 5 ? `Near ${n.name}` : n.name) : `${lat.toFixed(2)}, ${lon.toFixed(2)}`, area: n?.area ?? 'At sea or unnamed' };
 }
 
 type Load = 'idle' | 'loading' | 'error';
@@ -54,6 +54,7 @@ interface Ctx {
 }
 const C = createContext<Ctx>(null!);
 export const useApp = () => useContext(C);
+const spot = (p: Coordinates) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
 const key = (p: Coordinates) => `${p.lat.toFixed(2)},${p.lon.toFixed(2)}`;
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -143,7 +144,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const v = useMemo<Ctx>(() => ({
     now, online, settings, set: (p) => setS((s) => ({ ...s, ...p })), dark,
     place, saved, choose: setPlace,
-    save: (p) => setSaved((s) => (s.some((x) => key(x) === key(p)) ? s : [...s, { id: key(p), name: p.name, area: p.area, lat: p.lat, lon: p.lon }])),
+    save: (p) => setSaved((s) => (s.some((x) => spot(x) === spot(p)) ? s : [...s, { id: spot(p), name: p.name, area: p.area, lat: p.lat, lon: p.lon }])),
     remove: (id) => setSaved((s) => { const x = s.find((q) => q.id === id); if (x) { void cacheDelete(`fc:${key(x)}`); void cacheDelete(`air:${key(x)}`); } return s.filter((q) => q.id !== id); }),
     label: (id, l) => setSaved((s) => s.map((q) => (q.id === id ? { ...q, label: l } : q.label === l ? { ...q, label: undefined } : q))),
     reset: () => { setSaved([]); setPlace(MANILA); },

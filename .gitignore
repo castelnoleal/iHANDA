@@ -5,3 +5,5 @@ dist
 test-results
 playwright-report
 *.zip
+scripts/.screens.tmp.mjs
+.wrangler

@@ -1,24 +1,31 @@
-# Weather platform (working title: Weather PH)
+# iHANDA
+**Intelligent Hazard Assessment, Nowcasting, Detection and Alerts**
 
-A Philippine weather app. This is **Phase 1**: forecasts, saved places, map, offline use, installable web app.
-See `docs/ROADMAP.md` for what is and is not built.
+A Philippine weather and hazard app. Type any place, or use GPS, to see its PAGASA alerts, Project NOAH hazard levels, forecast and local news.
 
-## Run
+## Put it online (needed for PAGASA alerts)
+PAGASA's feed cannot be read by an app directly, so a small relay reads it. One Cloudflare Worker serves both the app and the relay.
+
+1. Put this repository on GitHub.
+2. In Cloudflare: Workers & Pages > Create > import the repository.
+3. Leave the build command empty. Set the deploy command to `npx wrangler deploy`.
+4. Open the address Cloudflare gives you, then **More > Data sources and status** and check each source.
+
+No keys, database or paid storage are used. The relay reads PAGASA at most about once every 5 minutes per Cloudflare location.
+
+## Android with instApped
+- **From the web address (simplest):** give instApped the Cloudflare address. Alerts work with no setup.
+- **From a ZIP:** open `config.json` in the build, set `"relay": "https://your-address"`, then zip the contents of `apps/web/dist`. Without this, everything works except PAGASA alerts.
+
+Turn on location in instApped if you want the GPS button. The app works without it.
+
+## Develop
 ```
 npm ci
-npm run dev        # local development
+npm run dev
 npm run check      # types, unit tests, build, browser tests
 ```
 Browser tests need Chromium: `npx playwright install chromium`, or set `CHROME=/path/to/chrome`.
+Name and description live in `apps/web/app.config.json`.
 
-## Rename the app
-Edit `apps/web/app.config.json`. Replace `apps/web/public/icon.svg`, then run `npm run icons`.
-
-## Deploy
-`npm run build` writes a static site to `apps/web/dist`. All paths are relative, so it works at any URL.
-
-- **Cloudflare Pages:** build command `npm run build`, output folder `apps/web/dist`, Node 22.
-- **instApped:** zip the *contents* of `apps/web/dist` (index.html at the top level), upload it, and turn on **location**. The build was checked against instApped's source (secure asset origin, `.mjs`, Back through history). It has not been installed on a phone yet.
-
-## Before charging money or showing ads
-Open-Meteo's free service is for non-commercial use only. Get a paid plan or self-host first. Keep any key on a server and point `VITE_FORECAST_URL` at it. See `docs/DATA_SOURCES.md`.
+See `docs/` for data sources and licences, architecture, status and test results.

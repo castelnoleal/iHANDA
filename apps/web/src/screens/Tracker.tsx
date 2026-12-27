@@ -54,7 +54,7 @@ export function Tracker() {
         </div>
         <p className="source">Weather data by Open-Meteo.com. Received {fmt.ago(a.retrievedAt, now)}. Samples 25 points. Distances under 25 km are not offered because the model is too coarse to tell them apart.</p></>}
       {a && steps === 0 && <p className="note bad">This saved check has run out. Connect to update it.</p>}
-      <section><h2>Tropical cyclones</h2><p>Cyclone tracking is not in this version. For current bulletins and wind signals, go to <a href="https://www.pagasa.dost.gov.ph" target="_blank" rel="noreferrer">PAGASA</a>.</p></section>
+      <section><h2>Tropical cyclones</h2><p>PAGASA’s current cyclone bulletin is on the <a href="#/alerts">Alerts</a> tab. Track maps are not in this version.</p></section>
     </div>
   );
 }

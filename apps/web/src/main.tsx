@@ -13,6 +13,8 @@ import { Tracker } from './screens/Tracker';
 import { Alerts } from './screens/Alerts';
 import { More } from './screens/More';
 import { Places } from './screens/Places';
+import { HazardsScreen, NewsScreen } from './screens/Extra';
+import { PlaceSearch } from './ui/PlaceSearch';
 const MapScreen = lazy(() => import('./screens/MapScreen'));
 
 const TABS = [['home', 'Home', House], ['map', 'Map', MapIcon], ['tracker', 'Tracker', Radar], ['alerts', 'Alerts', TriangleAlert], ['more', 'More', Menu]] as const;
@@ -23,8 +25,8 @@ function Shell() {
   const [route, setRoute] = useState(read);
   const { online, firstRun, dismissIntro } = useApp();
   useEffect(() => { const f = () => { setRoute(read()); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
-  const tab = TABS.find((t) => t[0] === route)?.[0] ?? (route === 'places' ? 'home' : 'more');
-  useEffect(() => { document.title = `${route === 'places' ? 'Places' : TABS.find((t) => t[0] === tab)![1]}, ${APP.name}`; }, [route, tab]);
+  const tab = TABS.find((t) => t[0] === route)?.[0] ?? (['places', 'hazards', 'news'].includes(route) ? 'home' : 'more');
+  useEffect(() => { document.title = `${route === 'places' ? 'Places' : route === 'hazards' ? 'Hazard levels' : route === 'news' ? 'News' : TABS.find((t) => t[0] === tab)![1]}, ${APP.name}`; }, [route, tab]);
   return (
     <div className="shell">
       <nav aria-label="Main">{TABS.map(([id, name, Icon]) => <a key={id} href={`#/${id}`} aria-current={tab === id ? 'page' : undefined}><Icon size={22} strokeWidth={1.75} aria-hidden /><span>{name}</span></a>)}</nav>
@@ -32,12 +34,12 @@ function Shell() {
         {!online && <p className="offline" role="status">You’re offline. Showing the last saved forecast.</p>}
         {firstRun && route === 'home' && (
           <section className="intro" aria-label="Welcome">
-            <h2>Weather for where you are</h2>
-            <p>Set your place to see its forecast. Your location is rounded to about 1 km, used only to fetch the weather, and never needs an account.</p>
-            <div className="row"><a className="btn primary" href="#/places" onClick={dismissIntro}>Set my place</a><button className="btn" onClick={dismissIntro}>Start with Manila</button></div>
+            <h2>Where do you want to check?</h2>
+            <p>Type a place to see its PAGASA alerts, hazards, forecast and news. GPS is optional and there is no account.</p>
+            <PlaceSearch onPick={dismissIntro}><button className="link" onClick={dismissIntro}>Skip and start with Manila</button></PlaceSearch>
           </section>
         )}
-        {route === 'places' ? <Places /> : tab === 'home' ? <Home /> : tab === 'map' ? <Suspense fallback={<p className="pad">Loading the map…</p>}><MapScreen /></Suspense> : tab === 'tracker' ? <Tracker /> : tab === 'alerts' ? <Alerts /> : <More section={route} />}
+        {route === 'places' ? <Places /> : route === 'hazards' ? <HazardsScreen /> : route === 'news' ? <NewsScreen /> : tab === 'home' ? <Home /> : tab === 'map' ? <Suspense fallback={<p className="pad">Loading the map…</p>}><MapScreen /></Suspense> : tab === 'tracker' ? <Tracker /> : tab === 'alerts' ? <Alerts /> : <More section={route} />}
       </main>
     </div>
   );

@@ -4,10 +4,14 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 type GLMap = maplibregl.Map;
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { HIMAWARI_IR, fetchLatestSatelliteTime, fmt, inCoverage, satelliteTiles, type Coordinates } from '@wx/core';
+import { Protocol } from 'pmtiles';
+import { HIMAWARI_IR, NOAH_LAYERS, fetchLatestSatelliteTime, fmt, inCoverage, satelliteTiles, type Coordinates, type NoahLayer } from '@wx/core';
 import { LOCATE_TEXT, clients, locate, namePoint, useApp, type LocateError, type Place } from '../lib/app';
 import { URLS } from '../config';
+import { useAlerts } from '../lib/ph';
 maplibregl.setWorkerUrl(workerUrl);
+maplibregl.addProtocol('pmtiles', new Protocol().tile);
+const RAMP = { flood: ['#9CC9F0', '#3F86D2', '#123F8C'], landslide: ['#F3D98B', '#E0912F', '#8A3B0C'], surge: ['#A9E3D2', '#2FA58B', '#0B5A4A'] };
 
 /** Philippine Area of Responsibility, standard corner points. Check against PAGASA before relying on it. */
 const PAR = [[115, 5], [115, 15], [120, 21], [120, 25], [135, 25], [135, 5], [115, 5]];
@@ -23,6 +27,11 @@ export default function MapScreen() {
   const [sat, setSat] = useState<Sat>({ state: 'off' });
   const [opacity, setOpacity] = useState(0.7);
   const [par, setPar] = useState(true);
+  const [noah, setNoah] = useState<NoahLayer | ''>('');
+  const [noahBad, setNoahBad] = useState(false);
+  const alerts = useAlerts();
+  const zones = [...alerts.here, ...alerts.elsewhere].flatMap((a) => a.areas.flatMap((x) => x.polygons));
+  const zoneKey = JSON.stringify([...alerts.here, ...alerts.elsewhere].map((a) => a.id));
   const [picked, setPicked] = useState<Place | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -30,7 +39,7 @@ export default function MapScreen() {
     setFail(null); setReady(0);
     let m: GLMap;
     try {
-      m = new maplibregl.Map({ container: el.current!, style: dark ? URLS.mapDark : URLS.mapLight, center: [place.lon, place.lat], zoom: 6, minZoom: 3.5, maxZoom: 15, attributionControl: { compact: true }, fadeDuration: settings.reduceMotion ? 0 : 200 });
+      m = new maplibregl.Map({ container: el.current!, style: dark ? URLS.mapDark : URLS.mapLight, center: [place.lon, place.lat], zoom: 8, minZoom: 3.5, maxZoom: 15, attributionControl: { compact: true }, fadeDuration: settings.reduceMotion ? 0 : 200 });
     } catch { setFail('This device cannot draw the map. The rest of the app still works.'); return; }
     map.current = m;
     m.addControl(new maplibregl.ScaleControl({ unit: settings.dist === 'mi' ? 'imperial' : 'metric' }), 'bottom-left');
@@ -39,6 +48,7 @@ export default function MapScreen() {
     m.on('load', () => { loaded = true; setReady((n) => n + 1); });
     m.on('error', (e) => {
       if (!loaded) setFail(navigator.onLine ? 'The background map could not be loaded. Try again in a moment.' : 'The map needs an internet connection.');
+      else if ((e as unknown as { sourceId?: string }).sourceId === 'noah') setNoahBad(true);
       else if ((e as unknown as { sourceId?: string }).sourceId === 'sat') setSat((s) => (s.state === 'on' ? { ...s, msg: 'Some image tiles did not load, so there may be gaps.' } : s));
     });
     m.on('click', async (e) => {
@@ -73,6 +83,20 @@ export default function MapScreen() {
   }, [ready, sat.state, sat.time]);
   useEffect(() => { const m = map.current; if (m?.getLayer('sat')) m.setPaintProperty('sat', 'raster-opacity', opacity); }, [opacity]);
 
+  useEffect(() => {
+    const m = map.current; if (!m || !ready || !noah) return;
+    const l = NOAH_LAYERS[noah], c = RAMP[l.group]; setNoahBad(false);
+    m.addSource('noah', { type: 'vector', url: `pmtiles://${URLS.noah}`, attribution: 'Hazards: Project NOAH (ODbL)' });
+    m.addLayer({ id: 'noah', type: 'fill', source: 'noah', 'source-layer': noah, paint: { 'fill-color': ['match', ['to-number', ['get', l.attr]], 1, c[0]!, 2, c[1]!, 3, c[2]!, 'transparent'], 'fill-opacity': 0.65 } }, m.getLayer('par') ? 'par' : undefined);
+    return () => { if (map.current === m && m.getLayer('noah')) { m.removeLayer('noah'); m.removeSource('noah'); } };
+  }, [ready, noah]);
+  useEffect(() => {
+    const m = map.current; if (!m || !ready || !zones.length) return;
+    m.addSource('zones', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: zones.map((r) => [r.map(([a, o]) => [o, a])]) } } });
+    m.addLayer({ id: 'zones', type: 'fill', source: 'zones', paint: { 'fill-color': '#D9531E', 'fill-opacity': 0.22, 'fill-outline-color': '#D9531E' } });
+    return () => { if (map.current === m && m.getLayer('zones')) { m.removeLayer('zones'); m.removeSource('zones'); } };
+  }, [ready, zoneKey]);
+
   const toggleSat = async (on: boolean) => {
     if (!on) return setSat({ state: 'off' });
     setSat({ state: 'loading' });
@@ -88,6 +112,8 @@ export default function MapScreen() {
       {fail && <div className="mapfail"><b>Map unavailable</b><p>{fail}</p><button className="btn" onClick={() => setTries((n) => n + 1)}>Try again</button></div>}
       <div className="mapbtns"><button className="icon solid" onClick={() => setPanel(!panel)} aria-expanded={panel} aria-label="Map layers"><Layers size={20} aria-hidden /></button><button className="icon solid" onClick={() => void here()} aria-label="Go to my location"><LocateFixed size={20} aria-hidden /></button></div>
       {panel && <section className="layers" aria-label="Layers">
+        <label className="opt"><span><b>Project NOAH hazards</b><small>Possible in a severe event, not live</small></span><select value={noah} onChange={(e) => setNoah(e.target.value as NoahLayer | '')} disabled={!ready}><option value="">Off</option>{(Object.keys(NOAH_LAYERS) as NoahLayer[]).map((id) => <option key={id} value={id}>{NOAH_LAYERS[id].name}</option>)}</select></label>
+        {noahBad && <p role="alert" className="badtext">The hazard map did not load.</p>}
         <label className="sw"><span><b>Satellite clouds</b><small>Himawari infrared, day and night</small></span><input type="checkbox" role="switch" checked={sat.state === 'on' || sat.state === 'loading'} disabled={!ready || (!online && sat.state === 'off')} onChange={(e) => void toggleSat(e.target.checked)} /></label>
         {sat.state === 'loading' && <p role="status">Finding the newest image…</p>}
         {sat.state === 'error' && <p role="alert" className="badtext">Satellite images are unavailable. {sat.msg}</p>}
@@ -97,7 +123,10 @@ export default function MapScreen() {
         <p>Rain radar is not included. PAGASA’s radar is on <a href="https://www.panahon.gov.ph" target="_blank" rel="noreferrer">PANaHON</a>.</p>
       </section>}
       {sat.state === 'on' && sat.time && <p className={`stampbar ${old ? 'old' : ''}`}>Clouds at {fmt.clock(sat.time)}, {fmt.ago(sat.time, now)}{old ? '. Old image' : ''}</p>}
-      {(picked || msg) && <div className="pickbar" role="status">{msg ? <p>{msg}</p> : <><span><b>{picked!.name}</b><small>{picked!.area}</small></span><button className="btn primary" onClick={() => { choose(picked!); location.hash = '#/home'; }}>See forecast</button></>}</div>}
+      {!panel && !picked && !msg && <div className="mapkey">
+      {noah && <div className="legend"><b>{NOAH_LAYERS[noah].name}</b>{['Low', 'Medium', 'High'].map((t, i) => <span key={t}><i style={{ background: RAMP[NOAH_LAYERS[noah].group][i] }} />{t}</span>)}<small>Project NOAH. No colour doesn’t mean safe</small></div>}
+      {zones.length > 0 && <a className="zonebar" href="#/alerts"><i />Area under a PAGASA alert</a>}</div>}
+      {(picked || msg) && <div className="pickbar" role="status">{msg ? <p>{msg}</p> : <><span><b>{picked!.name}</b><small>{picked!.area}</small></span><button className="btn primary" onClick={() => { choose(picked!); location.hash = '#/home'; }}>Check this spot</button></>}</div>}
     </div>
   );
 }

@@ -2,17 +2,14 @@
 
 | Phase | State |
 |---|---|
-| 1 Foundation | **Built.** Needs a live check on a real phone |
-| 2 Satellite and radar | Newest infrared frame only, untested live. No playback. No radar (no licensed source) |
-| 3 Philippine warnings | Not built. Links out to PAGASA |
-| 4 Prediction | Not built. Tracker shows model rain within 25, 50 or 100 km, labelled as such |
+| 1 Foundation | Built. Needs a live check |
+| 2 Satellite and radar | Newest infrared frame only. No playback. No radar source found |
+| 3 Philippine warnings | **Mostly built:** PAGASA alerts and bulletins, Project NOAH hazards, PAR outline. Missing: push notifications, cyclone track map, preparedness checklists |
+| 4 Nowcasting | Not built. The name includes "Nowcasting", so avoid advertising it until radar data and tested predictions exist |
 | 5 Native Android | Not built. Web build prepared for instApped |
-| 6 AI, travel, activities, community, history | Not built |
-| 7 Billing, admin, store release | Not built. Blocked by data licences |
+| 6 AI, travel, activities, history | Not built, apart from news |
+| 7 Billing, admin, store release | Not built |
 
-## Decisions and requests for the owner
-1. Ask PAGASA for permission to redistribute CAP alerts and for access to radar and station data.
-2. Choose an Open-Meteo paid plan or self-hosting before any ads or subscriptions.
-3. Choose the final name and a licence for this code.
-
-Phase 1 gaps: English only, no Filipino or Cebuano. No measuring tool on the map. Place names are limited to GeoNames.
+## Before earning money from the app
+1. Open-Meteo: paid plan or self-hosting.
+2. PAGASA: the law asks for prior approval to use government works for profit.

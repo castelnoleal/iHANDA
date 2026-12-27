@@ -1,0 +1,1 @@
+{ "extends": "../../packages/weather-core/tsconfig.json", "include": ["src", "test"] }

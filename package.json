@@ -1,7 +1,7 @@
 {
-  "name": "weather-platform",
+  "name": "ihanda",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -14,16 +14,21 @@
     "places": "node scripts/build-places.mjs",
     "icons": "node scripts/build-icons.mjs",
     "dev": "npm run dev -w apps/web",
-    "typecheck": "tsc -p packages/weather-core --noEmit && tsc -p apps/web --noEmit",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p packages/weather-core --noEmit && tsc -p apps/web --noEmit && tsc -p services/relay --noEmit",
     "test": "vitest run --root packages/weather-core",
     "build": "npm run build -w apps/web",
     "test:e2e": "npm run test:e2e -w apps/web",
+    "preview:shots": "esbuild scripts/screens.mjs --bundle --platform=node --format=esm --packages=external --outfile=scripts/.screens.tmp.mjs --log-level=error && node scripts/.screens.tmp.mjs",
     "check": "npm run typecheck && npm test && npm run build && npm run test:e2e"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "cities.json": "^1.1.67",
+    "geojson-vt": "^5.0.4",
     "typescript": "^7.1.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "vt-pbf": "^3.1.3",
+    "wrangler": "^4.177.0"
   }
 }

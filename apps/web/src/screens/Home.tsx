@@ -3,6 +3,9 @@ import { ChevronDown, MapPin, RefreshCw } from 'lucide-react';
 import { HEAT_TEXT, aqiText, compass, describeCode, fmt, heatIndex, heatLevel, hoursFrom, moon, rainIntensity, rainOutlook, uvText, type Forecast, type Outlook } from '@wx/core';
 import { useApp } from '../lib/app';
 import { WeatherIcon } from '../ui/WeatherIcon';
+import { HazardPanel } from '../ui/Hazards';
+import { NewsPanel } from '../ui/News';
+import { OfficialBanner } from '../ui/Official';
 import { HourTable, Meteogram } from '../ui/Meteogram';
 
 function headline(o: Outlook, now: number): [string, string] {
@@ -27,11 +30,13 @@ export function Home() {
         <a className="place" href="#/places"><MapPin size={18} aria-hidden /><span><b>{place.name}</b><small>{place.area}{place.gps && place.accuracy ? `, within ${fmt.distance(Math.max(place.accuracy / 1000, 1), s.dist)}` : ''}</small></span><span className="sr">Change place</span><ChevronDown size={18} aria-hidden /></a>
         <button className="icon" onClick={() => void a.refresh()} disabled={load === 'loading'} aria-label="Refresh forecast"><RefreshCw size={20} className={load === 'loading' ? 'spin' : ''} aria-hidden /></button>
       </header>
+      <OfficialBanner />
       {error && <div className="note bad" role="alert"><b>{f ? 'Couldn’t update the forecast' : 'Couldn’t load the forecast'}</b><p>{a.online ? error : 'You’re offline. Connect to the internet to load this place.'}</p><button className="btn" onClick={() => void a.refresh()}>Try again</button></div>}
       {!f && load === 'loading' && <p className="pad" role="status">Getting the forecast for {place.name}…</p>}
       {f && fresh === 'expired' && <div className="note bad"><b>This saved forecast has run out</b><p>It was saved {fmt.ago(f.meta.retrievedAt, now)} and no longer covers today. Connect to update it.</p></div>}
       {f && fresh !== 'expired' && <Body f={f} show={show} />}
-      {f && <p className="source">{f.meta.attribution}. Computer model forecast, not a station reading. Received {fmt.ago(f.meta.retrievedAt, now)}. For official warnings, follow <a href="#/alerts">PAGASA</a>.</p>}
+      <div className="cols">{show('hazards') && <HazardPanel />}{show('news') && !s.lowData && <NewsPanel />}</div>
+      {f && <p className="source">{f.meta.attribution}. Computer model forecast, not a station reading. Received {fmt.ago(f.meta.retrievedAt, now)}. See <a href="#/alerts">PAGASA alerts</a>.</p>}
     </div>
   );
 }

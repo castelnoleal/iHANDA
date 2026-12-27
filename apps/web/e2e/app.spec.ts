@@ -5,25 +5,25 @@ const cebu = { id: 'c', name: 'Cebu City', area: 'Cebu', lat: 10.32, lon: 123.89
 
 test('first run works without permission or an account', async ({ page }) => {
   await mock(page); await page.goto('/');
-  await page.getByRole('button', { name: 'Start with Manila' }).click();
+  await page.getByRole('button', { name: 'Skip and start with Manila' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Rain likely');
   await expect(page.getByRole('link', { name: /^Manila/ })).toBeVisible();
 });
 test('GPS place is named, rounded and marked with its accuracy', async ({ page, context }) => {
   await context.grantPermissions(['geolocation']); await context.setGeolocation({ latitude: 7.07311, longitude: 125.61281, accuracy: 2400 });
   const m = await mock(page); await seed(page, {}); await page.goto('/#/places');
-  await page.getByRole('button', { name: 'Use my location' }).click();
+  await page.getByRole('button', { name: 'Use my location instead' }).click();
   await expect(page.getByRole('link', { name: /^Davao/ })).toContainText('within 2.4 km');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Rain likely');
   expect(m.calls.some((c) => c.includes('latitude=7.07&longitude=125.61'))).toBe(true); expect(m.calls.join()).not.toContain('7.0731');
 });
 test('denied location explains what to do', async ({ page }) => {
-  await mock(page); await seed(page, {}); await page.goto('/#/places'); await page.getByRole('button', { name: 'Use my location' }).click();
+  await mock(page); await seed(page, {}); await page.goto('/#/places'); await page.getByRole('button', { name: 'Use my location instead' }).click();
   await expect(page.getByRole('alert')).toContainText('Location is blocked');
 });
 test('outside the Philippines is refused', async ({ page, context }) => {
   await context.grantPermissions(['geolocation']); await context.setGeolocation({ latitude: 35.6, longitude: 139.7 });
-  await mock(page); await seed(page, {}); await page.goto('/#/places'); await page.getByRole('button', { name: 'Use my location' }).click();
+  await mock(page); await seed(page, {}); await page.goto('/#/places'); await page.getByRole('button', { name: 'Use my location instead' }).click();
   await expect(page.getByRole('alert')).toContainText('outside the Philippines');
 });
 test('search, save, label, remove, and Back', async ({ page }) => {
@@ -38,7 +38,7 @@ test('search, save, label, remove, and Back', async ({ page }) => {
 test('chart reads out with the keyboard and has a table', async ({ page }) => {
   await mock(page); await seed(page, {}); await page.goto('/');
   const r = page.getByRole('slider', { name: 'Hour to read' }); const a = await r.getAttribute('aria-valuetext'); await r.press('ArrowRight'); expect(await r.getAttribute('aria-valuetext')).not.toBe(a);
-  await page.getByRole('button', { name: '48 h' }).click(); await page.getByRole('button', { name: 'Show as table' }).click(); await expect(page.getByRole('row')).toHaveCount(49);
+  await page.getByRole('button', { name: '48 h' }).click(); await page.getByRole('button', { name: 'Show as table' }).click(); await expect(page.getByRole('region', { name: 'Hourly forecast table' }).getByRole('row')).toHaveCount(49);
 });
 test('provider failure with nothing saved shows an error, not numbers', async ({ page }) => {
   await mock(page, { forecastStatus: 500 }); await seed(page, {}); await page.goto('/');
@@ -64,7 +64,7 @@ test('map loads, shows the image time, and a tap picks a place', async ({ page }
   await mock(page, { sat: 'ok' }); await seed(page, { 'wx.place': cebu }); await page.goto('/#/map');
   await expect(page.locator('.pin.main')).toBeVisible({ timeout: 20_000 }); await page.getByRole('button', { name: 'Map layers' }).click(); await page.getByRole('switch', { name: /Satellite/ }).check();
   await expect(page.getByText(/Clouds at .*h ago/)).toBeVisible(); await page.getByRole('button', { name: 'Map layers' }).click();
-  await page.locator('canvas').click({ position: { x: 190, y: 420 } }); await page.getByRole('button', { name: 'See forecast' }).click(); await expect(page).toHaveURL(/home/);
+  await page.locator('canvas').click({ position: { x: 190, y: 420 } }); await page.getByRole('button', { name: 'Check this spot' }).click(); await expect(page).toHaveURL(/home/);
 });
 test('old satellite image is flagged; a missing one is never drawn', async ({ page }) => {
   const m = await mock(page, { sat: 'old' }); await seed(page, { 'wx.place': cebu }); await page.goto('/#/map'); await expect(page.locator('.pin.main')).toBeVisible({ timeout: 20_000 });
@@ -78,22 +78,39 @@ test('tracker labels itself as a model and moves through hours', async ({ page }
   await mock(page); await seed(page, { 'wx.place': cebu }); await page.goto('/#/tracker'); await expect(page.getByText('This is a forecast model, not radar.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No rain forecast around you' })).toBeVisible(); await page.getByRole('slider', { name: 'Hour' }).fill('2'); await expect(page.getByRole('heading', { name: /Nearest forecast rain is about/ })).toBeVisible();
 });
-test('alerts never imply official coverage', async ({ page }) => {
-  await mock(page); await seed(page, {}); await page.goto('/#/alerts'); await expect(page.getByText('An empty screen here does not mean there are none')).toBeVisible(); await expect(page.getByText('Heavy rain')).toBeVisible();
-  await expect(page.getByRole('link', { name: /^PAGASA/ })).toHaveAttribute('href', 'https://www.pagasa.dost.gov.ph');
+test('PAGASA alert for a typed place shows by itself, without GPS', async ({ page }) => {
+  await page.addInitScript(() => { navigator.geolocation.getCurrentPosition = () => { throw new Error('GPS must not be used'); }; });
+  await mock(page); await page.goto('/'); await page.getByRole('searchbox').fill('cebu city'); await page.getByRole('button', { name: /Cebu City/ }).first().click();
+  await expect(page.getByRole('region', { name: 'PAGASA alerts' })).toContainText('TEST flood advisory cebu'); await page.getByRole('region', { name: 'PAGASA alerts' }).getByRole('link').first().click();
+  await expect(page.getByText('Test instruction.').first()).toBeVisible(); await expect(page.getByText('severity: Moderate').first()).toBeVisible(); await expect(page.getByText('1 active elsewhere')).toBeVisible();
+  await expect(page.getByText('No active tropical cyclone inside the PAR')).toBeVisible(); await expect(page.getByRole('heading', { name: /PAGASA bulletins, Visayas/ })).toBeVisible(); await expect(page.getByText('These are not official warnings.')).toBeVisible();
 });
+test('no alert here still shows the alert elsewhere; a cyclone reaches Home', async ({ page }) => {
+  await mock(page, { tc: true }); await seed(page, {}); await page.goto('/'); await expect(page.getByRole('region', { name: 'PAGASA alerts' })).toContainText('Active tropical cyclone'); await page.goto('/#/alerts');
+  await expect(page.getByText('No active alert in PAGASA’s alert feed covers this place.')).toBeVisible(); await expect(page.getByText('2 active elsewhere')).toBeVisible();
+});
+for (const relay of ['down', 'missing'] as const) test(`relay ${relay}: never reads as “no warnings”`, async ({ page }) => {
+  await mock(page, { relay }); await seed(page, {}); await page.goto('/#/alerts'); await expect(page.getByText('PAGASA alerts can’t be checked right now')).toBeVisible({ timeout: 15_000 }); await expect(page.getByText(/No active alert/)).toHaveCount(0);
+});
+test('NOAH hazards read from the map archive for the place', async ({ page }) => {
+  const m = await mock(page); await seed(page, { 'wx.place': cebu }); await page.goto('/'); const row = page.getByRole('row', { name: /Flood 100-year/ }); await expect(row).toContainText('High'); await expect(row).toContainText(/Medium|High/);
+  await expect(page.getByText('not your address')).toBeVisible(); await page.getByRole('link', { name: 'All hazard levels' }).click(); await expect(page.getByRole('row')).toHaveCount(10); await expect(page.getByText('“None mapped” does not mean safe.')).toBeVisible(); expect(m.calls.filter((c) => c.includes('huggingface')).every((c) => !c.includes('123.'))).toBe(true);
+});
+test('NOAH failure offers a retry', async ({ page }) => { const m = await mock(page, { noah: false }); await seed(page, {}); await page.goto('/#/hazards'); await expect(page.getByText('Hazard maps didn’t load')).toBeVisible(); m.noah = true; await page.getByRole('button', { name: 'Try again' }).click(); await expect(page.getByRole('table')).toBeVisible(); });
+test('NOAH layer draws on the map with a legend', async ({ page }) => { await mock(page); await seed(page, { 'wx.place': cebu }); await page.goto('/#/map'); await expect(page.locator('.pin.main')).toBeVisible({ timeout: 20_000 }); await expect(page.getByText('Area under a PAGASA alert')).toBeVisible(); await page.getByRole('button', { name: 'Map layers' }).click(); await page.getByRole('combobox').selectOption('flood_100yr'); await page.waitForTimeout(800); await expect(page.getByText('The hazard map did not load.')).toHaveCount(0); await page.getByRole('button', { name: 'Map layers' }).click(); await expect(page.locator('.legend')).toContainText('100-year'); });
+test('news is found for the typed place, then nationally', async ({ page }) => { await mock(page); await seed(page, { 'wx.place': cebu }); await page.goto('/#/news'); await expect(page.getByText('TEST headline 0 for Cebu')).toBeVisible(); await expect(page.getByText('TEST headline 0 for Philippines')).toBeVisible({ timeout: 12_000 }); await expect(page.getByText('They are not official warnings')).toBeVisible(); });
 test('settings persist; low data asks for less', async ({ page }) => {
   const m = await mock(page); await seed(page, {}); await page.goto('/#/more'); await page.getByLabel('Theme').selectOption('amoled'); await page.getByLabel('Temperature').selectOption('F'); await page.getByRole('switch', { name: 'Air quality', exact: true }).uncheck(); await page.getByRole('switch', { name: /Low data/ }).check();
   await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'amoled'); m.calls.length = 0;
   await page.goto('/#/home'); await page.getByRole('button', { name: 'Refresh forecast' }).click(); await expect.poll(() => m.calls.some((c) => c.includes('forecast_days=7'))).toBe(true); expect(m.calls.some((c) => c.includes('air-quality'))).toBe(false);
 });
 test('status page reports each source', async ({ page }) => {
-  await mock(page, { sat: 'bad' }); await seed(page, {}); await page.goto('/#/status'); await page.getByRole('button', { name: 'Check now' }).nth(2).click(); await expect(page.getByText('Not working')).toBeVisible(); await expect(page.getByText('Working', { exact: true }).first()).toBeVisible();
+  await mock(page, { sat: 'bad' }); await seed(page, {}); await page.goto('/#/status'); await page.getByRole('button', { name: 'Check now' }).nth(5).click(); await expect(page.getByText('Not working')).toBeVisible(); await expect(page.getByText('Working', { exact: true }).first()).toBeVisible();
 });
 for (const theme of ['light', 'dark', 'amoled', 'contrast']) test(`accessibility and no sideways scroll: ${theme}`, async ({ page }) => {
   await mock(page); await seed(page, { 'wx.settings': { theme } });
-  for (const r of ['home', 'places', 'tracker', 'alerts', 'more', 'status', 'about']) {
-    await page.goto(`/#/${r}`); await page.waitForTimeout(400);
+  for (const r of ['home', 'places', 'hazards', 'news', 'tracker', 'alerts', 'more', 'status', 'about']) {
+    await page.goto(`/#/${r}`); await page.waitForTimeout(500);
     const x = await new AxeBuilder({ page }).analyze(); expect(x.violations.map((v) => `${r}: ${v.id} ${v.nodes.map((n) => n.target).join()}`)).toEqual([]);
     for (const width of [320, 390]) { await page.setViewportSize({ width, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${r} at ${width}`).toBeLessThanOrEqual(0); }
   }

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import app from './app.config.json';
+import app from './app.config.json' with { type: 'json' };
 
 export default defineConfig({
   base: './', // relative, so the same build works at any URL and inside an instApped package
@@ -23,7 +23,7 @@ export default defineConfig({
         ],
       },
       // Only the app itself is precached. Weather lives in IndexedDB with its timestamps, never in an opaque HTTP cache.
-      workbox: { globPatterns: ['**/*.{js,mjs,css,html,woff2,json,png,svg}'], maximumFileSizeToCacheInBytes: 3_000_000, cleanupOutdatedCaches: true },
+      workbox: { globPatterns: ['**/*.{js,mjs,css,html,woff2,json,png,svg}'], maximumFileSizeToCacheInBytes: 3_000_000, cleanupOutdatedCaches: true, globIgnores: ['config.json'], navigateFallbackDenylist: [/\/api\//] },
     }),
   ],
 });

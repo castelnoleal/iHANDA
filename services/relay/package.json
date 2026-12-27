@@ -1,0 +1,1 @@
+{ "name": "@wx/relay", "version": "0.2.0", "private": true, "type": "module", "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev", "check": "wrangler deploy --dry-run --outdir /tmp/ihanda-relay" }, "dependencies": { "@wx/core": "*" } }

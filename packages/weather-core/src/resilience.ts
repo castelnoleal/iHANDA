@@ -77,6 +77,13 @@ export class ResilientClient {
     throw last!;
   }
 
+  /** Records the outcome of work done outside `request`, such as reading map archives. */
+  report(error: string | null) {
+    const now = this.o.now();
+    Object.assign(this.health, error === null ? { lastSuccess: now, lastError: null, failures: 0 } : { lastFailure: now, lastError: error, failures: this.health.failures + 1 });
+    this.o.onChange?.({ ...this.health });
+  }
+
   private async once<T>(url: string, parse: (r: Response) => Promise<T>, signal?: AbortSignal): Promise<T> {
     const timeout = AbortSignal.timeout(this.o.timeoutMs);
     let res: Response;

@@ -1,6 +1,6 @@
 {
-  "name": "Weather PH",
-  "shortName": "Weather PH",
-  "workingTitle": true,
-  "description": "Forecasts and satellite imagery for the Philippines"
+  "name": "iHANDA",
+  "shortName": "iHANDA",
+  "fullName": "Intelligent Hazard Assessment, Nowcasting, Detection and Alerts",
+  "description": "PAGASA alerts, Project NOAH hazards, forecasts and local news for any place in the Philippines"
 }
