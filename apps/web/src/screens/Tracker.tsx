@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { compass, fetchAreaRain, fmt, rainIntensity, type AreaRain } from '@wx/core';
+import { compass, fetchAreaRain, fetchBackupArea, fmt, rainIntensity, type AreaRain } from '@wx/core';
 import { clients, useApp } from '../lib/app';
-import { URLS } from '../config';
+import { URLS, relay } from '../config';
 import { cacheGet, cacheSet } from '../lib/store';
 
 const RADII = [25, 50, 100];
@@ -18,7 +18,7 @@ export function Tracker() {
     setErr(null);
     const old = await cacheGet<AreaRain>(key);
     if (old && !force && Date.now() - old.retrievedAt < 30 * 60_000) return setData({ key, area: old });
-    try { const area = await fetchAreaRain(clients.forecast, URLS.forecast, place, radius); setData({ key, area }); void cacheSet(key, area); }
+    try { const area = await fetchAreaRain(clients.forecast, URLS.forecast, place, radius).catch(async (e) => { if (!navigator.onLine) throw e; return fetchBackupArea(clients.backup, relay, place, radius).catch(() => { throw e; }); }); setData({ key, area }); void cacheSet(key, area); }
     catch (e) { setErr(e instanceof Error ? e.message : 'Could not load.'); if (old && old.times.at(-1)! + 3_600_000 > Date.now()) setData({ key, area: old }); }
   }, [key]);
   useEffect(() => { setI(0); void load(); }, [load]);
@@ -52,7 +52,7 @@ export function Tracker() {
             <label className="op">Hour<input type="range" min={0} max={steps - 1} value={Math.min(i, steps - 1)} onChange={(e) => setI(+e.target.value)} aria-valuetext={`${fmt.hour(a.times[k]!)}. ${say}`} /></label>
             <p className="key"><svg width="112" height="24" aria-hidden="true"><circle className="dry" cx="8" cy="12" r="3" /><circle className="wet" cx="28" cy="12" r="5" /><circle className="wet" cx="54" cy="12" r="8" /><circle className="wet" cx="88" cy="12" r="11" /></svg>Dry to heavy</p></div>
         </div>
-        <p className="source">Weather data by Open-Meteo.com. Received {fmt.ago(a.retrievedAt, now)}. Samples 25 points. Distances under 25 km are not offered because the model is too coarse to tell them apart.</p></>}
+        <p className="source">{a.source === 'MET Norway' ? 'Backup forecast by MET Norway, CC BY 4.0, because the main service is busy' : 'Weather data by Open-Meteo.com'}. Received {fmt.ago(a.retrievedAt, now)}. Samples {a.points.length} points. Distances under 25 km are not offered because the model is too coarse to tell them apart.</p></>}
       {a && steps === 0 && <p className="note bad">This saved check has run out. Connect to update it.</p>}
       <section><h2>Tropical cyclones</h2><p>PAGASA’s current cyclone bulletin is on the <a href="#/alerts">Alerts</a> tab. Track maps are not in this version.</p></section>
     </div>

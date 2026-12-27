@@ -88,7 +88,7 @@ export function fetchAirQuality(client: ResilientClient, baseUrl: string, at: Co
 }
 
 export interface AreaPoint { distanceKm: number; bearing: number; at: Coordinates; rain: (number | null)[]; chance: (number | null)[] }
-export interface AreaRain { retrievedAt: number; times: number[]; points: AreaPoint[] }
+export interface AreaRain { source: 'Open-Meteo' | 'MET Norway'; retrievedAt: number; times: number[]; points: AreaPoint[] }
 
 export function offset(from: Coordinates, km: number, bearing: number): Coordinates {
   const R = 6371, d = km / R, b = (bearing * Math.PI) / 180, la = (from.lat * Math.PI) / 180, lo = (from.lon * Math.PI) / 180;
@@ -110,7 +110,7 @@ export function fetchAreaRain(client: ResilientClient, baseUrl: string, centre: 
     const n = tables[0]!.time.length - 1;
     const idx = Array.from({ length: n }, (_, i) => i);
     return {
-      retrievedAt: now(), times: idx.map((i) => tables[0]!.time[i]! * 1000),
+      source: 'Open-Meteo', retrievedAt: now(), times: idx.map((i) => tables[0]!.time[i]! * 1000),
       points: pts.map((p, k) => ({ ...p, rain: idx.map((i) => tables[k]!.at('precipitation', i + 1)), chance: idx.map((i) => tables[k]!.at('precipitation_probability', i + 1)) })),
     };
   });

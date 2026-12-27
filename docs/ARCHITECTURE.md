@@ -21,11 +21,10 @@ wrangler.jsonc         Deploys the app and relay together
 
 ## Notifications
 - **While iHANDA is open:** each new alert for the place, and each new cyclone bulletin, is announced once.
-- **When closed, on Android:** instApped's background checker reads `/api/notify` about every hour. Without a place it announces cyclone bulletins only. With `?lat=&lon=` it announces alerts covering that place. For that, instApped needs a small bridge method, `CastelApp.setFeedQuery(query)`, that adds the query to the feed address.
+- **When closed, on Android:** instApped's background checker reads `/api/notify` about every hour. Without a place it announces cyclone bulletins only. With `?lat=&lon=` it announces alerts covering that place. For that, the app must be built with an instApped version that has `CastelApp.setFeedQuery` and `feedChecksEnabled`.
 - An hourly check is too slow for fast-moving warnings. True push needs Firebase.
 
 ## Next
-1. Add `setFeedQuery` to instApped.
 2. Proxy the paid Open-Meteo plan through the relay so its key stays private.
 3. Host the NOAH map file on Cloudflare R2.
 

@@ -109,7 +109,7 @@ describe('area rain and satellite', () => {
   it('places sample points at the right distance', () => { for (const b of [0, 90, 225]) expect(distanceKm(at, offset(at, 50, b))).toBeCloseTo(50, 1); });
   it('asks for 25 points in one call and refuses a partial reply', async () => {
     const one = rawForecast({ days: 1 }); const f = vi.fn(async (u: unknown) => json(new URL(String(u)).searchParams.get('latitude')!.split(',').map(() => one)));
-    const a = await fetchAreaRain(client(f as never), 'https://x.test/f', at, 50); expect(a.points).toHaveLength(25); expect(a.times[0]).toBe(one.hourly.time[0]! * 1000);
+    const a = await fetchAreaRain(client(f as never), 'https://x.test/f', at, 50); expect(a.points).toHaveLength(25); expect(a.source).toBe('Open-Meteo'); expect(a.times[0]).toBe(one.hourly.time[0]! * 1000);
     await expect(fetchAreaRain(client((async () => json([one])) as never), 'https://x.test/f', at, 50)).rejects.toThrow(/every point/);
   });
   it('takes the newest confirmed satellite time or fails', () => {

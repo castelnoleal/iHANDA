@@ -2,7 +2,7 @@
 import { getTimes } from 'suncalc';
 import type { Coordinates, Day, Forecast, ForecastProvider, Hour } from './types';
 import { ProviderError, type ResilientClient } from './resilience';
-import { roundCoord } from './openMeteo';
+import { offset, roundCoord, type AreaRain } from './openMeteo';
 const H = 3_600_000, D = 24 * H, MNL = 8 * H;
 type Raw = Record<string, unknown>;
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -71,4 +71,21 @@ export function metNorway(client: ResilientClient, base: () => Promise<string>, 
       }, signal);
     },
   };
+}
+
+/** Backup for the area check: 17 points, so MET Norway is asked for as little as possible. */
+export const AREA_SPEC = [{ f: 0, bearing: 0 }, ...[0, 90, 180, 270].map((bearing) => ({ f: 1 / 3, bearing })), ...[45, 135, 225, 315].map((bearing) => ({ f: 2 / 3, bearing })), ...[0, 45, 90, 135, 180, 225, 270, 315].map((bearing) => ({ f: 1, bearing }))];
+export interface AreaReply { fetchedAt: number; times: number[]; rain: (number | null)[][] }
+/** Hourly rain as [start, mm] pairs, all the relay keeps of a full reply. */
+export function rainHours(raw: Raw): [number, number][] {
+  const ts = (raw.properties as { timeseries?: { time: string; data: { next_1_hours?: { details?: Raw } } }[] } | undefined)?.timeseries;
+  if (!ts?.length) throw new ProviderError('bad-data', 'The backup forecast was incomplete.');
+  return ts.slice(0, 16).flatMap((x) => { const mm = num(x.data.next_1_hours?.details?.precipitation_amount), t = Date.parse(x.time); return mm === null || !Number.isFinite(t) ? [] : [[t, mm] as [number, number]]; });
+}
+export async function fetchBackupArea(client: ResilientClient, base: () => Promise<string>, centre: Coordinates, radiusKm: number): Promise<AreaRain> {
+  return client.request(`${await base()}/api/area?lat=${roundCoord(centre.lat)}&lon=${roundCoord(centre.lon)}&radius=${radiusKm}`, async (r) => {
+    const j = (await r.json()) as AreaReply;
+    if (typeof j?.fetchedAt !== 'number' || !Array.isArray(j.times) || j.rain?.length !== AREA_SPEC.length) throw new ProviderError('bad-data', 'The backup rain check gave an unexpected reply.');
+    return { source: 'MET Norway', retrievedAt: j.fetchedAt, times: j.times, points: AREA_SPEC.map((s, i) => ({ distanceKm: radiusKm * s.f, bearing: s.bearing, at: offset(centre, radiusKm * s.f, s.bearing), rain: j.rain[i]!, chance: j.times.map(() => null) })) };
+  });
 }

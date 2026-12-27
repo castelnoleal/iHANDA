@@ -4,12 +4,12 @@ import { useApp } from './app';
 import { useAlerts, useBulletins } from './ph';
 
 /** Bridge that instApped adds to its Android apps. `setFeedQuery` exists only in versions with place-based background checks. */
-interface Bridge { notify?(t: string, b: string, tag: string): void; notificationPermission?(): string; setFeedQuery?(q: string): void }
+interface Bridge { notify?(t: string, b: string, tag: string): void; notificationPermission?(): string; setFeedQuery?(q: string): void; feedChecksEnabled?(): boolean }
 const bridge = () => (window as unknown as { CastelApp?: Bridge }).CastelApp;
 export type NotifyMode = 'background' | 'open' | 'none';
 /** What this device can really do, so the switch never promises more. */
 export function notifyMode(): NotifyMode {
-  if (bridge()?.setFeedQuery) return 'background';
+  if (bridge()?.setFeedQuery && bridge()?.feedChecksEnabled?.()) return 'background';
   return bridge()?.notify || ('Notification' in window && 'serviceWorker' in navigator) ? 'open' : 'none';
 }
 export async function askPermission(): Promise<boolean> {
@@ -33,7 +33,8 @@ export function useNotifier() {
     ...(tc?.issued && now - b.data!.fetchedAt < 6 * 3_600_000 ? [[`tc-${tc.issued}`, 'PAGASA: Tropical cyclone bulletin', `Issued ${tc.issued}`] as const] : [])];
   const key = list.map((x) => x[0]).join();
   useEffect(() => {
-    if (!settings.notify) return;
+    // In background mode instApped announces alerts itself, also on opening. Doing it here too would repeat them.
+    if (!settings.notify || notifyMode() === 'background') return;
     const seen = new Set(loadLocal<string[]>('wx.notified', []));
     for (const [id, t, body] of list) if (!seen.has(id)) { seen.add(id); show(t, body, id).then(() => saveLocal('wx.notified', [...seen].slice(-80)), () => {}); }
   }, [settings.notify, key]);

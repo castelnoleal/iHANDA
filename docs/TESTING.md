@@ -3,8 +3,8 @@
 | What | Result |
 |---|---|
 | Type checks | Pass |
-| Unit tests | 53 of 53 pass |
-| Browser tests, desktop Chromium at phone size | 32 of 32 pass |
+| Unit tests | 55 of 55 pass |
+| Browser tests, desktop Chromium at phone size | 34 of 34 pass |
 | Automated accessibility (axe), 9 screens in 4 themes (map not included) | No violations |
 | Relay started in Cloudflare's local runtime | Starts, serves the app, refuses unknown requests |
 | Sideways scroll at 320 and 390 px, same screens | None |

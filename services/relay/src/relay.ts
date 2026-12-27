@@ -3,6 +3,8 @@
  * It fetches a fixed list of public addresses only, slowly, and shares one copy between all users.
  */
 import type { Coordinates } from '../../../packages/weather-core/src/types';
+import { offset } from '../../../packages/weather-core/src/openMeteo';
+import { AREA_SPEC, rainHours, type AreaReply } from '../../../packages/weather-core/src/metno';
 import { inCoverage } from '../../../packages/weather-core/src/places';
 import { tidyNews, type NewsFeed } from '../../../packages/weather-core/src/news';
 import { parseGdelt, parseRss } from '../../../packages/weather-core/src/newsParse';
@@ -87,6 +89,22 @@ export async function loadNotice(d: Deps, at: Coordinates | null) {
   return {}; // nothing to announce
 }
 
+/** Rain around a place. Points snap to a 0.05 degree grid (about 5 km) so neighbours share saved copies. */
+export async function loadArea(d: Deps, c: Coordinates, radius: number): Promise<AreaReply> {
+  const snap = (n: number) => (Math.round(n * 20) / 20).toFixed(2);
+  const home = { lat: Number(snap(c.lat)), lon: Number(snap(c.lon)) }; // everyone in one square asks for the same points
+  const seen = new Map<string, Promise<{ fetchedAt: number; h: [number, number][] }>>();
+  const got = await Promise.all(AREA_SPEC.map((s) => {
+    const p = offset(home, radius * s.f, s.bearing), k = `lat=${snap(p.lat)}&lon=${snap(p.lon)}`;
+    if (!seen.has(k)) seen.set(k, cached(d, `rain:${k}`, async () => ({ fetchedAt: d.now(), h: rainHours(JSON.parse(await get(d, `https://api.met.no/weatherapi/locationforecast/2.0/compact?${k}`))) }), 3 * 3_600_000));
+    return seen.get(k)!.catch(() => null);
+  }));
+  const ok = got.filter((x) => x !== null);
+  if (!got[0] || ok.length < 12) throw new Error('The backup rain check did not answer');
+  const start = Math.floor(d.now() / 3_600_000) * 3_600_000, times = Array.from({ length: 7 }, (_, i) => start + i * 3_600_000);
+  return { fetchedAt: Math.min(...ok.map((x) => x.fetchedAt)), times, rain: got.map((x) => { const m = new Map(x?.h ?? []); return times.map((t) => m.get(t) ?? null); }) };
+}
+
 export const NOAH = 'https://huggingface.co/datasets/bettergovph/project-noah-hazard-maps/resolve/main/PMTiles/noah_hazard_maps.pmtiles';
 const MAX_PIECE = 12_000_000, YEARISH = 30 * 24 * 3600;
 /** Passes through one piece of the Project NOAH map file, as an ordinary cacheable reply. */
@@ -119,6 +137,10 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
     if (u.pathname === '/api/news') return json(await cached(d, 'news', () => loadNews(d), 15 * 60_000));
     if (u.pathname.startsWith('/api/noah/')) return await noahPiece(d, u.pathname);
     if (u.pathname === '/api/notify') return json(await loadNotice(d, place(u)));
+    if (u.pathname === '/api/area') {
+      const c = place(u), radius = Number(u.searchParams.get('radius')); if (!c || ![25, 50, 100].includes(radius)) return json({ error: 'Bad area' }, 400);
+      return json(await loadArea(d, c, radius));
+    }
     if (u.pathname === '/api/forecast') {
       const c = place(u); if (!c) return json({ error: 'Outside the Philippines' }, 400);
       // MET Norway asks for at least 3 hours of caching outside the Nordic countries.

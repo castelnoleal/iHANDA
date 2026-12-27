@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { activeAlerts, assessHazards, checkFeed, covers, mentions, officeFor, parseMetNo, rainOutlook, symbolCode, tidyNews, toTile } from '../src';
 import { pageText, readAdvisory, readCyclone, readRainfall, readSynopsis, readThunderstorm } from '../src/pagasaParse';
 import { parseGdelt, parseRss } from '../src/newsParse';
-import { FEED, FEEDS, NOAH, handle, loadAlerts, loadNews, type Deps } from '../../../services/relay/src/relay';
+import { FEED, FEEDS, NOAH, handle, loadAlerts, loadArea, loadNews, type Deps } from '../../../services/relay/src/relay';
 import { PAGES, RSS, box, cap, feed, hazardTile, metNo, type C } from './fixtures-ph';
 
 const T = Date.UTC(2026, 11, 27, 8), H = 3_600_000, cebu = { lat: 10.3157, lon: 123.8854 };
@@ -83,6 +83,14 @@ describe('backup forecast', () => {
   it('relay rounds the place, caches 3 hours and keeps the true fetch time', async () => {
     const url = 'https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=10.32&lon=123.89'; const q = deps([], { [url]: JSON.stringify(metNo(T)) }); await q.get('/api/forecast?lat=10.3157&lon=123.8854'); q.d.t += 2 * H; const j = (await (await q.get('/api/forecast?lat=10.32&lon=123.89')).json()) as { fetchedAt: number }; expect(j.fetchedAt).toBe(T); expect(q.calls).toEqual([url]); expect((await q.get('/api/forecast?lat=48&lon=2')).status).toBe(400);
   });
+});
+describe('backup rain around a place', () => {
+  it('fills hours per point, shares grid squares and leaves gaps empty', async () => {
+    const q = deps([]); let n = 0; q.x.fetch = (async (u: string) => { n++; return String(u).includes('lat=10.30&lon=123.90') || n % 5 ? new Response(JSON.stringify(metNo(T))) : new Response('', { status: 500 }); }) as never;
+    const a = await loadArea(q.x, { lat: 10.32, lon: 123.89 }, 50); expect(a.times[0]).toBe(T); expect(a.rain).toHaveLength(17); expect(a.rain[0]![5]).toBe(4); expect(a.rain.some((r) => r.every((x) => x === null))).toBe(true);
+    const before = n; await loadArea(q.x, { lat: 10.31, lon: 123.91 }, 50); expect(n - before).toBeLessThan(6); expect((await q.get('/api/area?lat=10&lon=123&radius=7')).status).toBe(400);
+  });
+  it('fails when most points are missing', async () => { await expect(loadArea(deps([]).x, cebu, 50)).rejects.toThrow('did not answer'); });
 });
 describe('background notices', () => {
   const ask = async (q: ReturnType<typeof deps>, s = '?lat=10.32&lon=123.89') => (await (await q.get(`/api/notify${s}`)).json()) as { announcement?: { id: string; body: string } };
