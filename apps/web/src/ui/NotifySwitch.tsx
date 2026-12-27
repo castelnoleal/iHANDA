@@ -11,5 +11,5 @@ export function NotifySwitch() {
     if (await askPermission().catch(() => false)) set({ notify: true });
     else setErr('Notifications are blocked. Allow them for iHANDA in your phone’s settings, then try again.');
   };
-  return <><label className="sw"><span><b>Notify me about PAGASA alerts</b><small>{mode === 'background' ? `For ${place.name}. Checks about every hour, even when closed` : `For ${place.name}, only while iHANDA is open`}</small></span><input type="checkbox" role="switch" checked={settings.notify} onChange={(e) => void flip(e.target.checked)} /></label>{err && <p className="badtext" role="alert">{err}</p>}</>;
+  return <><label className="sw"><span><b>Notify me about PAGASA alerts</b><small>Flood advisories, heavy rainfall warnings and cyclone bulletins</small><small>{mode === 'background' ? `For ${place.name}. Checks about every hour, even when closed` : `For ${place.name}, only while iHANDA is open`}</small></span><input type="checkbox" role="switch" checked={settings.notify} onChange={(e) => void flip(e.target.checked)} /></label>{err && <p className="badtext" role="alert">{err}</p>}</>;
 }

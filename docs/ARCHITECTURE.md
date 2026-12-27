@@ -20,8 +20,8 @@ wrangler.jsonc         Deploys the app and relay together
 **Navigation** uses the address hash, so Back works in browsers and should in instApped.
 
 ## Notifications
-- **While iHANDA is open:** each new alert for the place, and each new cyclone bulletin, is announced once.
-- **When closed, on Android:** instApped's background checker reads `/api/notify` about every hour. Without a place it announces cyclone bulletins only. With `?lat=&lon=` it announces alerts covering that place. For that, the app must be built with an instApped version that has `CastelApp.setFeedQuery` and `feedChecksEnabled`.
+- **While iHANDA is open:** each new alert for the place, each heavy rainfall warning naming its province, and each new cyclone bulletin is announced once.
+- **When closed, on Android:** instApped's background checker reads `/api/notify` about every hour. Without a place it announces cyclone bulletins only. With `?lat=&lon=` it announces alerts covering that place and heavy rainfall warnings naming its province. Rainfall advisories do not notify. For that, the app must be built with an instApped version that has `CastelApp.setFeedQuery` and `feedChecksEnabled`.
 - An hourly check is too slow for fast-moving warnings. True push needs Firebase.
 
 ## Next

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { heavyRainNotice } from '@wx/core';
 import { loadLocal, saveLocal } from './store';
 import { useApp } from './app';
 import { useAlerts, useBulletins } from './ph';
@@ -29,8 +30,10 @@ export function useNotifier() {
   const { settings, place, now } = useApp();
   const a = useAlerts(), b = useBulletins();
   const tc = b.data?.items.find((x) => x.id === 'cyclone' && x.state === 'issued');
-  const list = [...a.here.map((x) => [`pagasa-${x.id}`, `PAGASA: ${x.event || 'Alert'}`, `${place.name}. ${x.headline || x.title}`] as const),
+  const list: (readonly [string, string, string])[] = [...a.here.map((x) => [`pagasa-${x.id}`, `PAGASA: ${x.event || 'Alert'}`, `${place.name}. ${x.headline || x.title}`] as const),
     ...(tc?.issued && now - b.data!.fetchedAt < 6 * 3_600_000 ? [[`tc-${tc.issued}`, 'PAGASA: Tropical cyclone bulletin', `Issued ${tc.issued}`] as const] : [])];
+  const rain = b.data && now - b.data.fetchedAt < 3 * 3_600_000 ? heavyRainNotice(b.data.items.find((x) => x.id === 'rainfall'), place, now) : null;
+  if (rain) list.push([rain.id, rain.title, rain.body] as const);
   const key = list.map((x) => x[0]).join();
   useEffect(() => {
     // In background mode instApped announces alerts itself, also on opening. Doing it here too would repeat them.

@@ -51,3 +51,33 @@ export function checkBulletins(j: unknown): Bulletins {
   if (!f || typeof f.fetchedAt !== 'number' || !Array.isArray(f.items)) throw new ProviderError('bad-data', 'The PAGASA relay gave an unexpected reply.');
   return f;
 }
+
+/** PAGASA writes issue times a few ways, always in Manila time: "8:00 PM, 27 December 2026(Sunday)". */
+export function issuedTime(s: string | null): number | null {
+  const m = /(\d{1,2}):(\d{2})\s*([AP])\.?M\.?,?\s+(\d{1,2})\s+([A-Za-z]+),?\s+(\d{4})/i.exec(s ?? '');
+  if (!m) return null;
+  const h = (Number(m[1]) % 12) + (m[3]!.toUpperCase() === 'P' ? 12 : 0);
+  const t = Date.parse(`${m[4]} ${m[5]} ${m[6]} ${String(h).padStart(2, '0')}:${m[2]}:00 GMT+0800`);
+  return Number.isFinite(t) ? t : null;
+}
+export interface Notice { id: string; title: string; body: string; time: number }
+/**
+ * A heavy rainfall warning that names the place's province. Rainfall advisories are left out: they often cover light rain.
+ * PAGASA lists towns, but not always the same way, so the notice covers the province and says to check.
+ */
+export function heavyRainNotice(b: Bulletin | undefined, place: { name: string; area: string }, now: number): Notice | null {
+  if (!b || b.id !== 'rainfall' || b.state !== 'issued') return null;
+  const first = b.text.split('\n')[0]!.replace(/#\S+/g, '').trim();
+  if (!/^heavy rainfall warning/i.test(first) || /\b(final|terminated|lifted|cancel+ed)\b/i.test(first)) return null;
+  const time = issuedTime(b.issued);
+  if (time !== null && now - time > 6 * 3_600_000) return null; // PAGASA renews these every few hours
+  const body = ` ${fold(b.text.split('\n').slice(1).join(' '))} `, area = fold(place.area), town = fold(place.name).replace(/^(near|city of) /, '').replace(/ city$/, '');
+  // "Samar" must not match "Northern Samar", nor "Cotabato" "South Cotabato".
+  const longer = ['northern', 'eastern', 'southern', 'south', 'north'].filter((w) => !area.startsWith(`${w} `));
+  const named = area.length > 2 && [...body.matchAll(new RegExp(` ${area} `, 'g'))].some((m) => !longer.some((w) => body.slice(0, m.index).endsWith(` ${w}`) && !(area === 'cotabato' && w === 'north')));
+  if (!named) return null;
+  const listed = town !== area && town.length > 3 && body.includes(` ${town} `);
+  const level = /\b(red|orange|yellow)\b(?= (?:rainfall )?warning| warning level)/i.exec(b.text)?.[1];
+  return { id: `rain-${fold(first).replace(/ /g, '-')}-${time ?? fold(b.issued ?? 'undated').replace(/ /g, '-')}`, title: `PAGASA: ${first}`, time: time ?? now,
+    body: `${listed ? `Names ${place.name}, ${place.area}` : `Names ${place.area}. Check if your town is listed`}.${level ? ' See the warning colour for your area.' : ''} Flooding is possible in low areas. Open iHANDA for the full warning.` };
+}

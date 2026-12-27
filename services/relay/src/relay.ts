@@ -5,10 +5,11 @@
 import type { Coordinates } from '../../../packages/weather-core/src/types';
 import { offset } from '../../../packages/weather-core/src/openMeteo';
 import { AREA_SPEC, rainHours, type AreaReply } from '../../../packages/weather-core/src/metno';
-import { inCoverage } from '../../../packages/weather-core/src/places';
+import PLACES from '../../../apps/web/public/data/places-ph.json';
+import { inCoverage, whereIs, type PlaceRow } from '../../../packages/weather-core/src/places';
 import { tidyNews, type NewsFeed } from '../../../packages/weather-core/src/news';
 import { parseGdelt, parseRss } from '../../../packages/weather-core/src/newsParse';
-import { OFFICES, activeAlerts, inPolygon, type AlertFeed, type Bulletin, type Bulletins, type Office } from '../../../packages/weather-core/src/pagasa';
+import { OFFICES, activeAlerts, heavyRainNotice, inPolygon, issuedTime, officeFor, type Notice, type AlertFeed, type Bulletin, type Bulletins, type Office } from '../../../packages/weather-core/src/pagasa';
 import { currentAlerts, parseCap, parseFeed, readAdvisory, readCyclone, readRainfall, readSynopsis, readThunderstorm } from '../../../packages/weather-core/src/pagasaParse';
 
 export const FEED = 'http://publicalert.pagasa.dost.gov.ph/feeds/';
@@ -76,17 +77,25 @@ export async function loadNews(d: Deps): Promise<NewsFeed> {
   return { fetchedAt: d.now(), items: tidyNews(all.flat(), d.now()).slice(0, 120), working, failed };
 }
 
-/** Feed for instApped's background checker: the newest PAGASA alert covering a place, or a new cyclone bulletin. */
+/** Feed for instApped's background checker: the newest PAGASA alert, heavy rainfall warning or cyclone bulletin for a place. */
 export async function loadNotice(d: Deps, at: Coordinates | null) {
-  const [feed, cyclone] = await Promise.all([
-    at ? cached(d, 'alerts', () => loadAlerts(d)) : null,
-    cached(d, 'cyclone', async () => ({ fetchedAt: d.now(), b: readCyclone(await get(d, `${SITE}/tropical-cyclone/severe-weather-bulletin`), '') })),
+  const here = at ? whereIs(PLACES as PlaceRow[], at) : null, quiet = <T,>(p: Promise<T>) => p.catch(() => null);
+  const [feed, cyclone, rain] = await Promise.all([
+    at ? quiet(cached(d, 'alerts', () => loadAlerts(d))) : null,
+    quiet(cached(d, 'cyclone', async () => ({ fetchedAt: d.now(), b: readCyclone(await get(d, `${SITE}/tropical-cyclone/severe-weather-bulletin`), '') }))),
+    here ? quiet(cached(d, `bulletins:${officeFor(here.region, here.area)}`, () => loadBulletins(d, officeFor(here.region, here.area)))) : null,
   ]);
-  const a = feed && at ? activeAlerts(feed, d.now()).filter((x) => x.areas.some((r) => r.polygons.some((p) => inPolygon(at, p)))).sort((x, y) => y.sent - x.sent)[0] : undefined;
-  if (a) return { announcement: { id: `pagasa-${a.id}`, title: `PAGASA: ${a.event || 'Alert'}`, body: a.headline || a.title, url: '' } };
-  const c = cyclone.b;
-  if (c.state === 'issued' && c.issued) return { announcement: { id: `tc-${c.issued}`, title: 'PAGASA: Tropical cyclone bulletin', body: `${c.text.split('\n').slice(0, 3).join('. ')}. Open iHANDA for details.`, url: '' } };
-  return {}; // nothing to announce
+  if (!feed && !cyclone && !rain) throw new Error('PAGASA could not be read'); // the phone tries again later
+  const found: Notice[] = (feed && at ? activeAlerts(feed, d.now()) : []).filter((x) => x.areas.some((r) => r.polygons.some((p) => inPolygon(at!, p))))
+    .map((a) => ({ id: `pagasa-${a.id}`, title: `PAGASA: ${a.event || 'Alert'}`, body: a.headline || a.title, time: a.sent }));
+  const heavy = here && heavyRainNotice(rain?.items.find((x) => x.id === 'rainfall'), here, d.now());
+  if (heavy) found.push(heavy);
+  const c = cyclone?.b;
+  if (c?.state === 'issued' && c.issued) found.push({ id: `tc-${c.issued}`, title: 'PAGASA: Tropical cyclone bulletin', body: `${c.text.split('\n').slice(0, 3).join('. ')}. Open iHANDA for details.`, time: issuedTime(c.issued) ?? 0 });
+  const top = found.sort((x, y) => y.time - x.time)[0];
+  if (!top) return {}; // nothing to announce
+  const more = found.length - 1;
+  return { announcement: { id: top.id, title: top.title, body: more ? `${top.body} ${more} more PAGASA ${more === 1 ? 'notice applies' : 'notices apply'} to you.` : top.body, url: '' } };
 }
 
 /** Rain around a place. Points snap to a 0.05 degree grid (about 5 km) so neighbours share saved copies. */

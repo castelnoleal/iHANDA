@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeAlerts, assessHazards, checkFeed, covers, mentions, officeFor, parseMetNo, rainOutlook, symbolCode, tidyNews, toTile } from '../src';
+import { activeAlerts, assessHazards, checkFeed, covers, heavyRainNotice, issuedTime, mentions, officeFor, parseMetNo, rainOutlook, symbolCode, tidyNews, toTile } from '../src';
 import { pageText, readAdvisory, readCyclone, readRainfall, readSynopsis, readThunderstorm } from '../src/pagasaParse';
 import { parseGdelt, parseRss } from '../src/newsParse';
 import { FEED, FEEDS, NOAH, handle, loadAlerts, loadArea, loadNews, type Deps } from '../../../services/relay/src/relay';
@@ -92,8 +92,19 @@ describe('backup rain around a place', () => {
   });
   it('fails when most points are missing', async () => { await expect(loadArea(deps([]).x, cebu, 50)).rejects.toThrow('did not answer'); });
 });
+describe('heavy rainfall notices', () => {
+  const b = (text: string, issued: string | null = '2:00 PM, 27 December 2026') => ({ id: 'rainfall', state: 'issued', issued, text, url: '' }) as const; const now = Date.UTC(2026, 11, 27, 7), cc = { name: 'Cebu City', area: 'Cebu' };
+  const W = 'Heavy Rainfall Warning No. 3 #VISPRSD\nIssued at 2:00 PM, 27 December 2026\nORANGE WARNING LEVEL: Cebu(Cebu City, Talisay), Northern Samar and South Cotabato.';
+  it('reads PAGASA times as Manila time', () => { expect(issuedTime('8:00 PM, 27 December 2026(Sunday)')).toBe(Date.UTC(2026, 11, 27, 12)); expect(issuedTime('10:00 PM 26 December 2026')).toBe(Date.UTC(2026, 11, 26, 14)); expect(issuedTime('12:30 AM, 1 January 2027')).toBe(Date.UTC(2026, 11, 31, 16, 30)); expect(issuedTime('soon')).toBeNull(); });
+  it('covers the province and says when a town is not listed', () => { expect(heavyRainNotice(b(W), cc, now)).toMatchObject({ title: 'PAGASA: Heavy Rainfall Warning No. 3', time: Date.UTC(2026, 11, 27, 6) }); expect(heavyRainNotice(b(W), { name: 'Talisay', area: 'Cebu' }, now)!.body).toMatch(/^Names Talisay, Cebu/); expect(heavyRainNotice(b(W), { name: 'Moalboal', area: 'Cebu' }, now)!.body).toContain('Check if your town is listed'); });
+  it('does not confuse provinces, advisories, ended or old warnings', () => { expect(heavyRainNotice(b(W), { name: 'Catbalogan', area: 'Samar' }, now)).toBeNull(); expect(heavyRainNotice(b(W), { name: 'Kidapawan', area: 'Cotabato' }, now)).toBeNull(); expect(heavyRainNotice(b(W), { name: 'Catarman', area: 'Northern Samar' }, now)).not.toBeNull(); expect(heavyRainNotice(b(W.replace('Heavy Rainfall Warning', 'Rainfall Advisory')), cc, now)).toBeNull(); expect(heavyRainNotice(b(W.replace('No. 3', 'No. 4 (FINAL)')), cc, now)).toBeNull(); expect(heavyRainNotice(b(W), cc, now + 6 * H)).toBeNull(); expect(heavyRainNotice(b(W, null), cc, now)).not.toBeNull(); });
+  it('reaches the background feed, newest first, and survives one source failing', async () => {
+    const url = 'https://www.pagasa.dost.gov.ph/regional-forecast/visprsd', q = deps([{ id: 'a', ...base, sent: T - 3 * H }], { [url]: PAGES.rain }); const ask = async (x: typeof q) => (await (await x.get('/api/notify?lat=10.32&lon=123.89')).json()) as { announcement?: { title: string; body: string } };
+    const r = await ask(q); expect(r.announcement!.title).toBe('PAGASA: Heavy Rainfall Warning No. 3'); expect(r.announcement!.body).toContain('1 more PAGASA notice applies'); expect((await ask(deps([], { [url]: PAGES.rain, [FEED]: 500 }))).announcement!.title).toContain('Heavy Rainfall'); const dn = deps([]); dn.d.down = true; expect((await dn.get('/api/notify?lat=10.32&lon=123.89')).status).toBe(502);
+  });
+});
 describe('background notices', () => {
   const ask = async (q: ReturnType<typeof deps>, s = '?lat=10.32&lon=123.89') => (await (await q.get(`/api/notify${s}`)).json()) as { announcement?: { id: string; body: string } };
-  it('announces the newest alert covering the place, and nothing otherwise', async () => { const cs = [{ id: 'a', ...base, sent: T - 2 * H }, { id: 'b', ...base }, { id: 'c', ...base, poly: box(14.6, 121, 0.2) }]; expect((await ask(deps(cs))).announcement).toMatchObject({ id: 'pagasa-b', body: 'TEST flood advisory b' }); expect(await ask(deps(cs), '?lat=7&lon=125')).toEqual({}); expect(await ask(deps(cs), '')).toEqual({}); });
+  it('announces the newest alert covering the place, and nothing otherwise', async () => { const cs = [{ id: 'a', ...base, sent: T - 2 * H }, { id: 'b', ...base }, { id: 'c', ...base, poly: box(14.6, 121, 0.2) }]; expect((await ask(deps(cs))).announcement).toMatchObject({ id: 'pagasa-b', body: 'TEST flood advisory b 1 more PAGASA notice applies to you.' }); expect(await ask(deps(cs), '?lat=7&lon=125')).toEqual({}); expect(await ask(deps(cs), '')).toEqual({}); });
   it('announces a new cyclone bulletin to everyone', async () => { const q = deps([], { 'https://www.pagasa.dost.gov.ph/tropical-cyclone/severe-weather-bulletin': PAGES.tcOn }); expect((await ask(q, '')).announcement!.id).toBe('tc-05:00 PM, 27 December 2026'); });
 });

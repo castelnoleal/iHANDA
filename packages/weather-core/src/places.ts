@@ -42,3 +42,8 @@ export function nearestPlace(rows: PlaceRow[], c: Coordinates): (PlaceHit & { km
   for (const r of rows) { const d = distanceKm(c, { lat: r[3], lon: r[4] }); if (d < km) { km = d; best = r; } }
   return best && km <= 60 ? { ...toHit(best), km } : null;
 }
+/** Province and region for a point, or null when no listed place is near. */
+export function whereIs(rows: PlaceRow[], c: Coordinates): { name: string; area: string; region: string } | null {
+  const n = nearestPlace(rows, c), r = n && rows.find((x) => x[0] === n.name && x[3] === n.lat && x[4] === n.lon);
+  return r ? { name: r[0], area: r[1] || r[2], region: r[2] } : null;
+}
